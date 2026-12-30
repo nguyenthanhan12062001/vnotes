@@ -1,0 +1,26 @@
+# Gradle
+.gradle/
+build/
+/captures
+.externalNativeBuild
+.cxx
+
+# Android / IDE
+*.iml
+/.idea/
+.DS_Store
+
+# Máy cục bộ - KHÔNG commit (chứa đường dẫn SDK và có thể chứa credential)
+local.properties
+
+# Ký ứng dụng - KHÔNG commit
+*.keystore
+*.jks
+*.p12
+*.pfx
+
+# Kết quả build
+*.apk
+*.aab
+*.ap_
+*.dex

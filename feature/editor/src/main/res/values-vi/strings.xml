@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="editor_title_new">Ghi chú mới</string>
+    <string name="editor_title_edit">Chỉnh sửa</string>
+
+    <string name="editor_title_hint">Tiêu đề</string>
+    <string name="editor_body_hint">Nội dung... (dùng thanh công cụ hoặc gõ #, **đậm**, *nghiêng*, - [ ] todo)</string>
+    <string name="editor_cd_toggle_preview">Bật/tắt xem trước Markdown</string>
+
+    <string name="editor_menu_pin">Ghim lên đầu</string>
+    <string name="editor_menu_unpin">Bỏ ghim</string>
+    <string name="editor_menu_favorite">Đánh dấu yêu thích</string>
+    <string name="editor_menu_unfavorite">Bỏ yêu thích</string>
+    <string name="editor_menu_archive">Lưu trữ</string>
+    <string name="editor_menu_unarchive">Bỏ lưu trữ</string>
+    <string name="editor_menu_to_checklist">Chuyển thành danh sách</string>
+    <string name="editor_menu_to_text">Chuyển thành văn bản</string>
+    <string name="editor_menu_reminder">Đặt nhắc hẹn</string>
+    <string name="editor_menu_lock">Khoá ghi chú (mã hoá)</string>
+    <string name="editor_menu_remove_lock">Bỏ khoá ghi chú</string>
+    <string name="editor_menu_add_tag">Thêm thẻ</string>
+
+    <string name="editor_locked_title">Ghi chú đã được mã hoá</string>
+    <string name="editor_locked_body">Nội dung được mã hoá AES-256-GCM bằng khoá lưu trong Android Keystore.</string>
+    <string name="editor_unlock">Mở khoá</string>
+    <string name="editor_unlock_prompt_title">Mở khoá ghi chú</string>
+    <string name="editor_unlock_prompt_subtitle">Xác thực để xem nội dung đã mã hoá</string>
+    <string name="editor_error_auth_unavailable">Không xác thực được trên thiết bị này.</string>
+    <string name="editor_error_need_lock_screen">Cần cấu hình khoá màn hình để dùng tính năng này.</string>
+
+    <string name="editor_error_not_found">Không tìm thấy ghi chú.</string>
+    <string name="editor_error_item_limit">Đã đạt giới hạn %1$d mục.</string>
+    <string name="editor_error_tag_limit">Tối đa %1$d thẻ cho mỗi ghi chú.</string>
+    <string name="editor_error_decrypt">Không giải mã được ghi chú này trên thiết bị hiện tại.</string>
+    <string name="editor_error_save">Không lưu được ghi chú.</string>
+
+    <string name="editor_format_h1">Tiêu đề cấp 1</string>
+    <string name="editor_format_h2">Tiêu đề cấp 2</string>
+    <string name="editor_format_h3">Tiêu đề cấp 3</string>
+    <string name="editor_format_bold">Đậm</string>
+    <string name="editor_format_italic">Nghiêng</string>
+    <string name="editor_format_strike">Gạch ngang</string>
+    <string name="editor_format_code">Code</string>
+    <string name="editor_format_quote">Trích dẫn</string>
+    <string name="editor_format_bullet">Danh sách</string>
+    <string name="editor_format_numbered">Danh sách số</string>
+    <string name="editor_format_checkbox">Mục cần làm</string>
+    <string name="editor_format_divider">Đường kẻ ngang</string>
+
+    <string name="editor_checklist_item_hint">Nội dung mục</string>
+    <string name="editor_checklist_add">Thêm mục</string>
+    <string name="editor_checklist_remove">Xoá mục</string>
+    <string name="editor_checklist_done">%1$d/%2$d mục đã xong</string>
+
+    <string name="editor_tag_add">Thêm thẻ</string>
+    <string name="editor_tag_name">Tên thẻ</string>
+    <string name="editor_tag_remove">Bỏ thẻ</string>
+
+    <string name="editor_reminder_title">Đặt nhắc hẹn</string>
+    <string name="editor_reminder_current">Hiện tại: %1$s</string>
+    <string name="editor_reminder_remove">Bỏ nhắc</string>
+    <string name="editor_reminder_in_15_min">Sau 15 phút</string>
+    <string name="editor_reminder_in_1_hour">Sau 1 giờ</string>
+    <string name="editor_reminder_in_3_hours">Sau 3 giờ</string>
+    <string name="editor_reminder_today_20">20:00 hôm nay</string>
+    <string name="editor_reminder_tomorrow_8">08:00 ngày mai</string>
+    <string name="editor_reminder_line">Nhắc hẹn: %1$s</string>
+    <string name="editor_reminder_passed">%1$s (đã qua)</string>
+</resources>

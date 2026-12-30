@@ -1,0 +1,150 @@
+package com.an.notes.core.data.transfer
+
+import com.an.notes.core.common.model.AppJson
+import com.an.notes.core.common.model.ExportBackupNote
+import com.an.notes.core.common.model.ExportPayload
+import com.an.notes.core.common.text.Sanitizer
+import com.an.notes.core.data.db.NoteEntity
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
+
+/**
+ * Lý do một file backup bị từ chối.
+ *
+ * Trả về mã lỗi (không trả chuỗi hiển thị) để tầng UI tự dịch sang ngôn ngữ
+ * đang chọn — nhờ vậy module dữ liệu không chứa chuỗi đa ngôn ngữ.
+ */
+enum class ImportError {
+    TOO_LARGE,
+    NOT_JSON,
+    CORRUPT,
+    NEWER_VERSION,
+    FOREIGN_APP,
+    EMPTY,
+}
+
+/**
+ * Xuất/nhập dữ liệu.
+ *
+ * Bảo mật:
+ *  - Không bao giờ xuất ghi chú đang khoá (tránh rò rỉ ciphertext hoặc plaintext
+ *    ra file backup không được bảo vệ).
+ *  - Khi nhập: giới hạn kích thước, kiểm tra schema, làm sạch từng field,
+ *    bỏ qua bản ghi hỏng thay vì ném exception ra UI.
+ */
+object Transfer {
+
+    data class ExportResult(
+        val json: String,
+        val exported: Int,
+        val skippedLocked: Int,
+    )
+
+    sealed interface ImportPlan {
+        data class Success(val notes: List<ExportBackupNote>) : ImportPlan
+        data class Failure(val error: ImportError) : ImportPlan
+    }
+
+    fun buildExport(rows: List<Pair<NoteEntity, List<String>>>): ExportResult {
+        var skipped = 0
+        val notes = ArrayList<ExportBackupNote>(rows.size)
+        for ((note, tags) in rows) {
+            if (note.locked) {
+                skipped++
+                continue
+            }
+            if (notes.size >= ExportPayload.MAX_IMPORT_NOTES) break
+            notes += ExportBackupNote(
+                title = note.title,
+                body = note.body,
+                type = note.type,
+                checklist = AppJson.decodeChecklist(note.checklist),
+                color = note.color.coerceIn(0, COLOR_COUNT - 1),
+                pinned = note.pinned,
+                favorite = note.favorite,
+                archived = note.archived,
+                tags = Sanitizer.tags(tags),
+                createdAt = note.createdAt,
+                updatedAt = note.updatedAt,
+            )
+        }
+        val payload = ExportPayload(
+            version = ExportPayload.PAYLOAD_VERSION,
+            exportedAt = System.currentTimeMillis(),
+            app = ExportPayload.APP_ID,
+            notes = notes,
+        )
+        return ExportResult(AppJson.encodePayload(payload), notes.size, skipped)
+    }
+
+    fun parseImport(raw: String): ImportPlan {
+        if (raw.length > ExportPayload.MAX_IMPORT_BYTES) {
+            return ImportPlan.Failure(ImportError.TOO_LARGE)
+        }
+        val trimmed = raw.trimStart()
+        if (!trimmed.startsWith("{")) {
+            return ImportPlan.Failure(ImportError.NOT_JSON)
+        }
+        val payload = AppJson.decodePayload(trimmed)
+            ?: return ImportPlan.Failure(ImportError.CORRUPT)
+        if (payload.version > ExportPayload.PAYLOAD_VERSION) {
+            return ImportPlan.Failure(ImportError.NEWER_VERSION)
+        }
+        if (payload.app != ExportPayload.APP_ID) {
+            return ImportPlan.Failure(ImportError.FOREIGN_APP)
+        }
+
+        val notes = payload.notes
+            .take(ExportPayload.MAX_IMPORT_NOTES)
+            .map(::sanitize)
+            .filter { it.title.isNotBlank() || it.body.isNotBlank() || it.checklist.isNotEmpty() }
+
+        if (notes.isEmpty()) return ImportPlan.Failure(ImportError.EMPTY)
+        return ImportPlan.Success(notes)
+    }
+
+    private fun sanitize(source: ExportBackupNote): ExportBackupNote {
+        val items = source.checklist
+            .asSequence()
+            .map { it.copy(text = Sanitizer.itemText(it.text)) }
+            .filter { it.text.isNotEmpty() }
+            .take(Sanitizer.MAX_CHECKLIST_ITEMS)
+            .toList()
+        val now = System.currentTimeMillis()
+        return ExportBackupNote(
+            title = Sanitizer.title(source.title),
+            body = Sanitizer.body(source.body),
+            type = if (source.type == NoteEntity.TYPE_CHECKLIST) {
+                NoteEntity.TYPE_CHECKLIST
+            } else {
+                NoteEntity.TYPE_TEXT
+            },
+            checklist = items,
+            color = source.color.coerceIn(0, COLOR_COUNT - 1),
+            pinned = source.pinned,
+            favorite = source.favorite,
+            archived = source.archived,
+            tags = Sanitizer.tags(source.tags),
+            createdAt = source.createdAt.takeIf { it in 1..now } ?: now,
+            updatedAt = now,
+        )
+    }
+
+    const val COLOR_COUNT = 8
+
+    /**
+     * Đọc stream có giới hạn kích thước. Trả về null nếu vượt [max]
+     * (chống payload khổng lồ gây OOM).
+     */
+    fun readBounded(input: InputStream, max: Int): ByteArray? {
+        val out = ByteArrayOutputStream()
+        val chunk = ByteArray(8 * 1024)
+        while (true) {
+            val read = input.read(chunk)
+            if (read < 0) break
+            if (out.size() + read > max) return null
+            out.write(chunk, 0, read)
+        }
+        return out.toByteArray()
+    }
+}

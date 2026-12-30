@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ngôn ngữ mặc định: tiếng Anh. Bản tiếng Việt: values-vi/strings.xml -->
+<resources>
+    <string name="settings_title">Settings</string>
+
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_theme_system">Follow system</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_dynamic_color">System colors</string>
+    <string name="settings_dynamic_color_desc">Use Material You palette (Android 12+)</string>
+
+    <string name="settings_section_language">Language</string>
+    <string name="settings_language_system">Follow system</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_language_vietnamese">Tiếng Việt</string>
+
+    <string name="settings_section_data">Data</string>
+    <string name="settings_data_desc">Export all notes (locked notes are skipped) to a JSON file, or import a previously exported JSON file.</string>
+    <string name="settings_export">Export JSON</string>
+    <string name="settings_import">Import JSON</string>
+
+    <string name="settings_section_privacy">Privacy</string>
+    <string name="settings_privacy_1">The app requests no INTERNET permission: no networking code, no analytics.</string>
+    <string name="settings_privacy_2">Locked notes are encrypted with AES-256-GCM using a key held in the Android Keystore.</string>
+    <string name="settings_privacy_3">The decryption key never leaves the device and cannot be recovered after uninstalling the app.</string>
+    <string name="settings_privacy_4">System automatic backup is disabled (allowBackup=false).</string>
+
+    <string name="settings_section_about">About</string>
+    <string name="settings_about_open">About VNotes</string>
+    <string name="settings_about_desc">Version, features and security notes</string>
+
+    <string name="settings_export_success">Exported %1$d notes.</string>
+    <string name="settings_export_success_skipped">Exported %1$d notes. Skipped %2$d locked notes.</string>
+    <string name="settings_export_failed">Export failed.</string>
+    <string name="settings_import_success">Imported %1$d notes.</string>
+    <string name="settings_import_failed">Import failed.</string>
+
+    <string name="settings_import_error_too_large">Import failed: file exceeds 5 MB.</string>
+    <string name="settings_import_error_not_json">Import failed: not a JSON file.</string>
+    <string name="settings_import_error_corrupt">Import failed: file is corrupted.</string>
+    <string name="settings_import_error_newer_version">Import failed: file was created by a newer version.</string>
+    <string name="settings_import_error_foreign_app">Import failed: file was not created by VNotes.</string>
+    <string name="settings_import_error_empty">Import failed: no valid notes found.</string>
+
+    <string name="about_title">About</string>
+    <string name="about_tagline">A private, offline note taking app</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_section_features">Features</string>
+    <string name="about_feature_1">Text notes and checklists, with Markdown formatting and live preview</string>
+    <string name="about_feature_2">Pin, favorite, archive, trash with restore, 8 colors and tags</string>
+    <string name="about_feature_3">Search, filter and sort your notes</string>
+    <string name="about_feature_4">Reminders that open the note straight from the notification</string>
+    <string name="about_feature_5">Per-note encryption with biometric or screen-lock unlock</string>
+    <string name="about_feature_6">JSON export and import without any storage permission</string>
+    <string name="about_section_security">Security</string>
+    <string name="about_security_text">VNotes works fully offline, requests no INTERNET permission, disables system backup and keeps locked note content encrypted with AES-256-GCM keys stored in the Android Keystore. Exported files never contain locked notes.</string>
+    <string name="about_section_legal">Legal</string>
+    <string name="about_legal_text">Provided as is, without warranty. You own your data: it stays on this device unless you export it.</string>
+</resources>

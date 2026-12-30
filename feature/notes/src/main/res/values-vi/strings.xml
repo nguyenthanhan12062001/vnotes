@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notes_new">Ghi chú mới</string>
+
+    <string name="notes_search_hint">Tìm ghi chú</string>
+    <string name="notes_search_clear">Xoá tìm kiếm</string>
+
+    <string name="notes_filter_active">Đang dùng</string>
+    <string name="notes_filter_archived">Lưu trữ</string>
+    <string name="notes_filter_trash">Thùng rác (%1$d)</string>
+    <string name="notes_filter_favorites">Yêu thích</string>
+
+    <string name="notes_sort_label">Sắp xếp: %1$s</string>
+    <string name="notes_sort_updated_desc">Sửa gần đây</string>
+    <string name="notes_sort_updated_asc">Sửa lâu nhất</string>
+    <string name="notes_sort_created_desc">Tạo gần đây</string>
+    <string name="notes_sort_title_asc">Tiêu đề A-Z</string>
+
+    <string name="notes_empty_search">Không tìm thấy ghi chú phù hợp.</string>
+    <string name="notes_empty_trash_hint">Thùng rác trống.</string>
+    <string name="notes_empty_archived">Chưa có ghi chú nào được lưu trữ.</string>
+    <string name="notes_empty_all">Chưa có ghi chú nào. Nhấn \"Ghi chú mới\" để bắt đầu.</string>
+
+    <string name="notes_cd_empty_trash">Dọn thùng rác</string>
+    <string name="notes_cd_locked">Đã khoá</string>
+    <string name="notes_cd_pinned">Đã ghim</string>
+    <string name="notes_cd_favorite">Yêu thích</string>
+    <string name="notes_cd_reminder">Có nhắc hẹn</string>
+
+    <string name="notes_checklist_progress">%1$d/%2$d mục</string>
+
+    <string name="notes_sheet_pin">Ghim lên đầu</string>
+    <string name="notes_sheet_unpin">Bỏ ghim</string>
+    <string name="notes_sheet_favorite">Đánh dấu yêu thích</string>
+    <string name="notes_sheet_unfavorite">Bỏ yêu thích</string>
+    <string name="notes_sheet_archive">Lưu trữ</string>
+    <string name="notes_sheet_unarchive">Bỏ lưu trữ</string>
+    <string name="notes_sheet_trash">Chuyển vào thùng rác</string>
+    <string name="notes_sheet_restore">Khôi phục</string>
+    <string name="notes_sheet_delete_forever">Xoá vĩnh viễn</string>
+</resources>

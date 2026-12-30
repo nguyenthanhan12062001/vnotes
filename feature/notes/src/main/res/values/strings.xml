@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ngôn ngữ mặc định: tiếng Anh. Bản tiếng Việt: values-vi/strings.xml -->
+<resources>
+    <string name="notes_new">New note</string>
+
+    <string name="notes_search_hint">Search notes</string>
+    <string name="notes_search_clear">Clear search</string>
+
+    <string name="notes_filter_active">Active</string>
+    <string name="notes_filter_archived">Archived</string>
+    <string name="notes_filter_trash">Trash (%1$d)</string>
+    <string name="notes_filter_favorites">Favorites</string>
+
+    <string name="notes_sort_label">Sort: %1$s</string>
+    <string name="notes_sort_updated_desc">Recently edited</string>
+    <string name="notes_sort_updated_asc">Least recently edited</string>
+    <string name="notes_sort_created_desc">Recently created</string>
+    <string name="notes_sort_title_asc">Title A-Z</string>
+
+    <string name="notes_empty_search">No matching notes.</string>
+    <string name="notes_empty_trash_hint">Trash is empty.</string>
+    <string name="notes_empty_archived">No archived notes yet.</string>
+    <string name="notes_empty_all">No notes yet. Tap \"New note\" to start.</string>
+
+    <string name="notes_cd_empty_trash">Empty trash</string>
+    <string name="notes_cd_locked">Locked</string>
+    <string name="notes_cd_pinned">Pinned</string>
+    <string name="notes_cd_favorite">Favorite</string>
+    <string name="notes_cd_reminder">Has reminder</string>
+
+    <string name="notes_checklist_progress">%1$d/%2$d items</string>
+
+    <string name="notes_sheet_pin">Pin to top</string>
+    <string name="notes_sheet_unpin">Unpin</string>
+    <string name="notes_sheet_favorite">Mark as favorite</string>
+    <string name="notes_sheet_unfavorite">Remove favorite</string>
+    <string name="notes_sheet_archive">Archive</string>
+    <string name="notes_sheet_unarchive">Unarchive</string>
+    <string name="notes_sheet_trash">Move to trash</string>
+    <string name="notes_sheet_restore">Restore</string>
+    <string name="notes_sheet_delete_forever">Delete permanently</string>
+</resources>

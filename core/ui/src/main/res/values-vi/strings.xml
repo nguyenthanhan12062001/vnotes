@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VNotes</string>
+
+    <string name="action_back">Quay lại</string>
+    <string name="action_cancel">Huỷ</string>
+    <string name="action_close">Đóng</string>
+    <string name="action_add">Thêm</string>
+    <string name="action_delete">Xoá</string>
+    <string name="action_save">Lưu</string>
+    <string name="action_more">Tuỳ chọn khác</string>
+    <string name="action_settings">Cài đặt</string>
+
+    <string name="note_untitled">(Không có tiêu đề)</string>
+    <string name="note_locked_preview">Nội dung đã được mã hoá.</string>
+    <string name="note_color_selected">Màu đang chọn</string>
+</resources>

@@ -1,0 +1,37 @@
+package com.an.notes.core.common.model
+
+import com.an.notes.core.common.text.Sanitizer
+import kotlinx.serialization.json.Json
+
+/**
+ * JSON codec an toàn: bỏ qua field lạ, không bật các tính năng nguy hiểm
+ * (không polymorphic, không cho phép structured map key).
+ */
+object AppJson {
+
+    val json: Json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+        isLenient = false
+        allowStructuredMapKeys = false
+        explicitNulls = false
+    }
+
+    fun decodeChecklist(raw: String?): List<ChecklistItem> =
+        if (raw.isNullOrBlank()) emptyList()
+        else runCatching { json.decodeFromString<List<ChecklistItem>>(raw) }.getOrDefault(emptyList())
+
+    fun encodeChecklist(items: List<ChecklistItem>): String =
+        json.encodeToString(items.take(Sanitizer.MAX_CHECKLIST_ITEMS))
+
+    fun decodeSecret(raw: String?): SecretContent? =
+        if (raw.isNullOrBlank()) null
+        else runCatching { json.decodeFromString<SecretContent>(raw) }.getOrNull()
+
+    fun encodeSecret(content: SecretContent): String = json.encodeToString(content)
+
+    fun encodePayload(payload: ExportPayload): String = json.encodeToString(payload)
+
+    fun decodePayload(raw: String): ExportPayload? =
+        runCatching { json.decodeFromString<ExportPayload>(raw) }.getOrNull()
+}

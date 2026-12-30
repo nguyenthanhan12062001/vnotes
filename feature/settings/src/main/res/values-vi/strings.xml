@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Cài đặt</string>
+
+    <string name="settings_section_appearance">Giao diện</string>
+    <string name="settings_theme_system">Theo hệ thống</string>
+    <string name="settings_theme_light">Sáng</string>
+    <string name="settings_theme_dark">Tối</string>
+    <string name="settings_dynamic_color">Màu theo hệ thống</string>
+    <string name="settings_dynamic_color_desc">Dùng bảng màu Material You (Android 12+)</string>
+
+    <string name="settings_section_language">Ngôn ngữ</string>
+    <string name="settings_language_system">Theo hệ thống</string>
+    <string name="settings_language_english">English</string>
+    <string name="settings_language_vietnamese">Tiếng Việt</string>
+
+    <string name="settings_section_data">Dữ liệu</string>
+    <string name="settings_data_desc">Xuất toàn bộ ghi chú (trừ ghi chú đang khoá) ra tệp JSON, hoặc nhập lại từ tệp JSON đã xuất trước đó.</string>
+    <string name="settings_export">Xuất JSON</string>
+    <string name="settings_import">Nhập JSON</string>
+
+    <string name="settings_section_privacy">Quyền riêng tư</string>
+    <string name="settings_privacy_1">Ứng dụng không xin quyền INTERNET: không có mã mạng, không analytics.</string>
+    <string name="settings_privacy_2">Ghi chú đang khoá được mã hoá AES-256-GCM bằng khoá trong Android Keystore.</string>
+    <string name="settings_privacy_3">Khoá giải mã không rời khỏi thiết bị, không thể khôi phục nếu xoá app.</string>
+    <string name="settings_privacy_4">Sao lưu tự động của hệ thống đã bị tắt (allowBackup=false).</string>
+
+    <string name="settings_section_about">Giới thiệu</string>
+    <string name="settings_about_open">Giới thiệu VNotes</string>
+    <string name="settings_about_desc">Phiên bản, tính năng và ghi chú bảo mật</string>
+
+    <string name="settings_export_success">Đã xuất %1$d ghi chú.</string>
+    <string name="settings_export_success_skipped">Đã xuất %1$d ghi chú. Bỏ qua %2$d ghi chú đang khoá.</string>
+    <string name="settings_export_failed">Xuất dữ liệu thất bại.</string>
+    <string name="settings_import_success">Đã nhập %1$d ghi chú.</string>
+    <string name="settings_import_failed">Nhập dữ liệu thất bại.</string>
+
+    <string name="settings_import_error_too_large">Nhập thất bại: tệp vượt quá 5 MB.</string>
+    <string name="settings_import_error_not_json">Nhập thất bại: không phải tệp JSON.</string>
+    <string name="settings_import_error_corrupt">Nhập thất bại: tệp bị hỏng.</string>
+    <string name="settings_import_error_newer_version">Nhập thất bại: tệp được tạo bởi phiên bản mới hơn.</string>
+    <string name="settings_import_error_foreign_app">Nhập thất bại: tệp không phải do VNotes tạo.</string>
+    <string name="settings_import_error_empty">Nhập thất bại: không có ghi chú hợp lệ.</string>
+
+    <string name="about_title">Giới thiệu</string>
+    <string name="about_tagline">Ứng dụng ghi chú riêng tư, hoạt động ngoại tuyến</string>
+    <string name="about_version">Phiên bản %1$s</string>
+    <string name="about_section_features">Tính năng</string>
+    <string name="about_feature_1">Ghi chú văn bản và danh sách việc, định dạng Markdown kèm xem trước</string>
+    <string name="about_feature_2">Ghim, yêu thích, lưu trữ, thùng rác có khôi phục, 8 màu và thẻ</string>
+    <string name="about_feature_3">Tìm kiếm, lọc và sắp xếp ghi chú</string>
+    <string name="about_feature_4">Nhắc hẹn, bấm thông báo mở thẳng ghi chú</string>
+    <string name="about_feature_5">Khoá từng ghi chú bằng sinh trắc học hoặc khoá màn hình</string>
+    <string name="about_feature_6">Xuất và nhập JSON không cần quyền truy cập bộ nhớ</string>
+    <string name="about_section_security">Bảo mật</string>
+    <string name="about_security_text">VNotes hoạt động hoàn toàn ngoại tuyến, không xin quyền INTERNET, tắt sao lưu hệ thống và mã hoá nội dung ghi chú đang khoá bằng AES-256-GCM với khoá lưu trong Android Keystore. Tệp xuất ra không bao giờ chứa ghi chú đang khoá.</string>
+    <string name="about_section_legal">Pháp lý</string>
+    <string name="about_legal_text">Cung cấp nguyên trạng, không kèm bảo hành. Dữ liệu là của bạn: chỉ rời khỏi thiết bị khi bạn tự xuất ra.</string>
+</resources>

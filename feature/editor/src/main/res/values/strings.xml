@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ngôn ngữ mặc định: tiếng Anh. Bản tiếng Việt: values-vi/strings.xml -->
+<resources>
+    <string name="editor_title_new">New note</string>
+    <string name="editor_title_edit">Edit note</string>
+
+    <string name="editor_title_hint">Title</string>
+    <string name="editor_body_hint">Content... (use the toolbar, or type #, **bold**, *italic*, - [ ] todo)</string>
+    <string name="editor_cd_toggle_preview">Toggle Markdown preview</string>
+
+    <string name="editor_menu_pin">Pin to top</string>
+    <string name="editor_menu_unpin">Unpin</string>
+    <string name="editor_menu_favorite">Mark as favorite</string>
+    <string name="editor_menu_unfavorite">Remove favorite</string>
+    <string name="editor_menu_archive">Archive</string>
+    <string name="editor_menu_unarchive">Unarchive</string>
+    <string name="editor_menu_to_checklist">Convert to checklist</string>
+    <string name="editor_menu_to_text">Convert to text</string>
+    <string name="editor_menu_reminder">Set reminder</string>
+    <string name="editor_menu_lock">Lock note (encrypt)</string>
+    <string name="editor_menu_remove_lock">Remove lock</string>
+    <string name="editor_menu_add_tag">Add tag</string>
+
+    <string name="editor_locked_title">This note is encrypted</string>
+    <string name="editor_locked_body">Content is encrypted with AES-256-GCM using a key stored in the Android Keystore.</string>
+    <string name="editor_unlock">Unlock</string>
+    <string name="editor_unlock_prompt_title">Unlock note</string>
+    <string name="editor_unlock_prompt_subtitle">Authenticate to view encrypted content</string>
+    <string name="editor_error_auth_unavailable">Authentication is not available on this device.</string>
+    <string name="editor_error_need_lock_screen">Set up a screen lock to use this feature.</string>
+
+    <string name="editor_error_not_found">Note not found.</string>
+    <string name="editor_error_item_limit">Reached the limit of %1$d items.</string>
+    <string name="editor_error_tag_limit">Up to %1$d tags per note.</string>
+    <string name="editor_error_decrypt">This note cannot be decrypted on this device.</string>
+    <string name="editor_error_save">Could not save the note.</string>
+
+    <string name="editor_format_h1">Heading 1</string>
+    <string name="editor_format_h2">Heading 2</string>
+    <string name="editor_format_h3">Heading 3</string>
+    <string name="editor_format_bold">Bold</string>
+    <string name="editor_format_italic">Italic</string>
+    <string name="editor_format_strike">Strikethrough</string>
+    <string name="editor_format_code">Code</string>
+    <string name="editor_format_quote">Quote</string>
+    <string name="editor_format_bullet">Bullet list</string>
+    <string name="editor_format_numbered">Numbered list</string>
+    <string name="editor_format_checkbox">To-do item</string>
+    <string name="editor_format_divider">Horizontal rule</string>
+
+    <string name="editor_checklist_item_hint">Item text</string>
+    <string name="editor_checklist_add">Add item</string>
+    <string name="editor_checklist_remove">Remove item</string>
+    <string name="editor_checklist_done">%1$d/%2$d items done</string>
+
+    <string name="editor_tag_add">Add tag</string>
+    <string name="editor_tag_name">Tag name</string>
+    <string name="editor_tag_remove">Remove tag</string>
+
+    <string name="editor_reminder_title">Set reminder</string>
+    <string name="editor_reminder_current">Current: %1$s</string>
+    <string name="editor_reminder_remove">Remove reminder</string>
+    <string name="editor_reminder_in_15_min">In 15 minutes</string>
+    <string name="editor_reminder_in_1_hour">In 1 hour</string>
+    <string name="editor_reminder_in_3_hours">In 3 hours</string>
+    <string name="editor_reminder_today_20">Today at 20:00</string>
+    <string name="editor_reminder_tomorrow_8">Tomorrow at 08:00</string>
+    <string name="editor_reminder_line">Reminder: %1$s</string>
+    <string name="editor_reminder_passed">%1$s (passed)</string>
+</resources>
