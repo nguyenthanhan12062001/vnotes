@@ -24,3 +24,6 @@ local.properties
 *.aab
 *.ap_
 *.dex
+
+# Kotlin build daemon
+.kotlin/

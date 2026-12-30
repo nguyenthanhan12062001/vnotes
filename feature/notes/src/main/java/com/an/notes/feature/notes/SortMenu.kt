@@ -1,7 +1,6 @@
 package com.an.notes.feature.notes
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Sort
@@ -15,7 +14,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 
 /** Nhãn hiển thị của từng kiểu sắp xếp (resource id, dịch theo ngôn ngữ đang chọn). */
@@ -44,7 +42,7 @@ fun SortMenu(
                 )
             },
             leadingIcon = {
-                Icon(Icons.Default.Sort, contentDescription = null, modifier = Modifier.padding(0.dp))
+                Icon(Icons.Default.Sort, contentDescription = null)
             },
             trailingIcon = {
                 Icon(Icons.Default.ArrowDropDown, contentDescription = null)

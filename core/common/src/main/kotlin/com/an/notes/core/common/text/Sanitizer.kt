@@ -31,7 +31,9 @@ object Sanitizer {
      * Chặn luôn các ký tự có thể phá vỡ hiển thị (zero-width, control).
      */
     fun tag(input: String): String? {
-        val cleaned = clean(input, MAX_TAG, allowNewline = false).trim()
+        // Trim trước khi cắt độ dài: nếu không, khoảng trắng đầu chuỗi sẽ "ăn"
+        // vào hạn mức và thẻ bị ngắn hơn MAX_TAG.
+        val cleaned = clean(input.trim(), MAX_TAG, allowNewline = false).trim()
         return cleaned.ifEmpty { null }
     }
 
@@ -53,10 +55,10 @@ object Sanitizer {
                 ch == '\r' -> {
                     // Chuẩn hoá CRLF -> LF.
                     if (i + 1 < n && input[i + 1] == '\n') i++
-                    if (allowNewline) out.append('\n')
+                    if (allowNewline) out.append('\n') else appendSpace(out)
                 }
-                ch == '\n' -> if (allowNewline) out.append('\n')
-                ch == '\t' -> if (allowNewline) out.append('\t') else out.append(' ')
+                ch == '\n' -> if (allowNewline) out.append('\n') else appendSpace(out)
+                ch == '\t' -> if (allowNewline) out.append('\t') else appendSpace(out)
                 ch.isISOControl() -> Unit
                 ch == '\uFEFF' || ch == '\u200B' -> Unit
                 else -> out.append(ch)
@@ -64,5 +66,13 @@ object Sanitizer {
             i++
         }
         return out.toString()
+    }
+
+    /**
+     * Với trường một dòng, ký tự xuống dòng/tab được thay bằng đúng một dấu cách
+     * (không phải bị xoá) để không dính chữ: "dong 1\ndong 2" -> "dong 1 dong 2".
+     */
+    private fun appendSpace(out: StringBuilder) {
+        if (out.isNotEmpty() && out.last() != ' ') out.append(' ')
     }
 }

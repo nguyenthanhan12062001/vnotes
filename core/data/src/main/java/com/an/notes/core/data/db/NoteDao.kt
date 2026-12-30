@@ -60,4 +60,11 @@ interface NoteDao {
             "ORDER BY pinned DESC, updatedAt DESC"
     )
     suspend fun snapshotForExport(): List<NoteEntity>
+
+    /** Dùng để dựng lại searchKey khi migrate schema (xem NotesMigrations). */
+    @Query("SELECT id, title, body, locked FROM notes")
+    suspend fun rowsForSearchKey(): List<SearchKeyRow>
+
+    @Query("UPDATE notes SET searchKey = :key WHERE id = :noteId")
+    suspend fun updateSearchKey(noteId: Long, key: String)
 }

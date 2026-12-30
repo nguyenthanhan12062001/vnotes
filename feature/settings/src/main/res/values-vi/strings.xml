@@ -41,6 +41,17 @@
     <string name="settings_import_error_newer_version">Nhập thất bại: tệp được tạo bởi phiên bản mới hơn.</string>
     <string name="settings_import_error_foreign_app">Nhập thất bại: tệp không phải do VNotes tạo.</string>
     <string name="settings_import_error_empty">Nhập thất bại: không có ghi chú hợp lệ.</string>
+    <string name="settings_import_error_passphrase_required">Nhập thất bại: tệp đã được mã hoá, hãy nhập mật khẩu của tệp.</string>
+    <string name="settings_import_error_bad_passphrase">Nhập thất bại: mật khẩu sai hoặc tệp bị hỏng.</string>
+
+    <string name="settings_export_success_encrypted">Đã xuất %1$d ghi chú vào tệp đã mã hoá.</string>
+
+    <string name="settings_passphrase_label">Mật khẩu</string>
+    <string name="settings_passphrase_export_title">Bảo vệ tệp xuất</string>
+    <string name="settings_passphrase_export_desc">Nhập mật khẩu để mã hoá bản sao lưu bằng AES-256-GCM. Để trống nếu muốn xuất JSON thuần.</string>
+    <string name="settings_passphrase_import_title">Bản sao lưu đã mã hoá</string>
+    <string name="settings_passphrase_import_desc">Nhập mật khẩu đã dùng cho tệp này. Để trống nếu tệp là JSON thuần.</string>
+    <string name="settings_passphrase_continue">Tiếp tục</string>
 
     <string name="about_title">Giới thiệu</string>
     <string name="about_tagline">Ứng dụng ghi chú riêng tư, hoạt động ngoại tuyến</string>
@@ -48,12 +59,12 @@
     <string name="about_section_features">Tính năng</string>
     <string name="about_feature_1">Ghi chú văn bản và danh sách việc, định dạng Markdown kèm xem trước</string>
     <string name="about_feature_2">Ghim, yêu thích, lưu trữ, thùng rác có khôi phục, 8 màu và thẻ</string>
-    <string name="about_feature_3">Tìm kiếm, lọc và sắp xếp ghi chú</string>
+    <string name="about_feature_3">Tìm kiếm, lọc và sắp xếp ghi chú, tìm tiếng Việt không cần gõ dấu</string>
     <string name="about_feature_4">Nhắc hẹn, bấm thông báo mở thẳng ghi chú</string>
     <string name="about_feature_5">Khoá từng ghi chú bằng sinh trắc học hoặc khoá màn hình</string>
-    <string name="about_feature_6">Xuất và nhập JSON không cần quyền truy cập bộ nhớ</string>
+    <string name="about_feature_6">Xuất và nhập JSON không cần quyền truy cập bộ nhớ, có thể mã hoá bằng mật khẩu</string>
     <string name="about_section_security">Bảo mật</string>
-    <string name="about_security_text">VNotes hoạt động hoàn toàn ngoại tuyến, không xin quyền INTERNET, tắt sao lưu hệ thống và mã hoá nội dung ghi chú đang khoá bằng AES-256-GCM với khoá lưu trong Android Keystore. Tệp xuất ra không bao giờ chứa ghi chú đang khoá.</string>
+    <string name="about_security_text">VNotes hoạt động hoàn toàn ngoại tuyến, không xin quyền INTERNET, tắt sao lưu hệ thống và mã hoá nội dung ghi chú đang khoá bằng AES-256-GCM với khoá lưu trong Android Keystore. Tệp xuất ra không bao giờ chứa ghi chú đang khoá. Khi mở ghi chú đang khoá, chụp màn hình và ảnh thu nhỏ ở màn hình gần đây bị chặn; bản sao lưu có thể mã hoá bằng mật khẩu với PBKDF2-HMAC-SHA256.</string>
     <string name="about_section_legal">Pháp lý</string>
     <string name="about_legal_text">Cung cấp nguyên trạng, không kèm bảo hành. Dữ liệu là của bạn: chỉ rời khỏi thiết bị khi bạn tự xuất ra.</string>
 </resources>

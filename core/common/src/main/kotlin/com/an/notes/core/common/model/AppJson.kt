@@ -1,6 +1,8 @@
 package com.an.notes.core.common.model
 
 import com.an.notes.core.common.text.Sanitizer
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 /**

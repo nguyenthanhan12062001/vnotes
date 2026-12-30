@@ -22,6 +22,13 @@ data class NoteEntity(
     val type: String = TYPE_TEXT,
     /** JSON của List<ChecklistItem>; luôn là "[]" khi [locked] = true. */
     val checklist: String = "[]",
+    /**
+     * Khoá tìm kiếm đã chuẩn hoá (chữ thường, không dấu) của tiêu đề + nội dung.
+     *
+     * Với ghi chú đang khoá, khoá này chỉ chứa tiêu đề vì `body` là ciphertext.
+     * Xem [com.an.notes.core.common.text.SearchKey].
+     */
+    val searchKey: String = "",
     val color: Int = 0,
     val pinned: Boolean = false,
     val favorite: Boolean = false,
@@ -41,3 +48,11 @@ data class NoteEntity(
         const val EMPTY_LIST = "[]"
     }
 }
+
+/** Hàng tối giản dùng để dựng lại `searchKey` (ví dụ trong migration). */
+data class SearchKeyRow(
+    val id: Long,
+    val title: String,
+    val body: String,
+    val locked: Boolean,
+)

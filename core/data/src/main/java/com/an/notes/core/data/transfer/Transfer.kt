@@ -1,5 +1,6 @@
 package com.an.notes.core.data.transfer
 
+import com.an.notes.core.common.crypto.PasswordCrypto
 import com.an.notes.core.common.model.AppJson
 import com.an.notes.core.common.model.ExportBackupNote
 import com.an.notes.core.common.model.ExportPayload
@@ -21,6 +22,12 @@ enum class ImportError {
     NEWER_VERSION,
     FOREIGN_APP,
     EMPTY,
+
+    /** File đã mã hoá bằng mật khẩu nhưng người dùng chưa nhập mật khẩu. */
+    PASSWORD_REQUIRED,
+
+    /** Sai mật khẩu, hoặc file đã bị sửa (GCM xác thực thất bại). */
+    BAD_PASSWORD,
 }
 
 /**
@@ -77,7 +84,7 @@ object Transfer {
         return ExportResult(AppJson.encodePayload(payload), notes.size, skipped)
     }
 
-    fun parseImport(raw: String): ImportPlan {
+    fun parseImport(raw: String, phrase: CharArray? = null): ImportPlan {
         if (raw.length > ExportPayload.MAX_IMPORT_BYTES) {
             return ImportPlan.Failure(ImportError.TOO_LARGE)
         }
@@ -85,7 +92,36 @@ object Transfer {
         if (!trimmed.startsWith("{")) {
             return ImportPlan.Failure(ImportError.NOT_JSON)
         }
-        val payload = AppJson.decodePayload(trimmed)
+
+        // File mã hoá bằng mật khẩu: phải có mật khẩu mới đọc được nội dung.
+        if (PasswordCrypto.looksEncrypted(trimmed)) {
+            if (phrase == null || phrase.isEmpty()) {
+                return ImportPlan.Failure(ImportError.PASSWORD_REQUIRED)
+            }
+            val plain = PasswordCrypto.open(trimmed, phrase)
+                ?: return ImportPlan.Failure(ImportError.BAD_PASSWORD)
+            if (plain.size > ExportPayload.MAX_IMPORT_BYTES) {
+                return ImportPlan.Failure(ImportError.TOO_LARGE)
+            }
+            return parsePlain(String(plain, Charsets.UTF_8))
+        }
+
+        return parsePlain(trimmed)
+    }
+
+    /**
+     * Mã hoá JSON đã xuất bằng mật khẩu. Trả về null nếu cụm mật khẩu không hợp lệ
+     * (quá ngắn/quá dài) để tầng UI báo lỗi thay vì ghi ra file rỗng.
+     */
+    fun sealExport(json: String, phrase: CharArray): String? {
+        if (json.length > ExportPayload.MAX_IMPORT_BYTES) return null
+        return runCatching {
+            PasswordCrypto.seal(json.toByteArray(Charsets.UTF_8), phrase)
+        }.getOrNull()
+    }
+
+    private fun parsePlain(raw: String): ImportPlan {
+        val payload = AppJson.decodePayload(raw)
             ?: return ImportPlan.Failure(ImportError.CORRUPT)
         if (payload.version > ExportPayload.PAYLOAD_VERSION) {
             return ImportPlan.Failure(ImportError.NEWER_VERSION)

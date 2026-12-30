@@ -58,7 +58,7 @@ class MainActivity : FragmentActivity() {
             VNotesApp(
                 container = container,
                 pendingNoteId = target,
-                onPendingNoteConsumed = { pendingNoteId.value = null },
+                onPendingConsumed = { pendingNoteId.value = null },
             )
         }
     }

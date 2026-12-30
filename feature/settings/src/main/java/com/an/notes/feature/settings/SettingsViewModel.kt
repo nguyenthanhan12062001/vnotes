@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.an.notes.core.common.crypto.PasswordCrypto
 import com.an.notes.core.common.model.AppJson
 import com.an.notes.core.common.model.ExportPayload
 import com.an.notes.core.common.settings.AppLanguage
@@ -47,32 +48,53 @@ class SettingsViewModel(
         message = null
     }
 
-    fun export(context: Context, uri: Uri) {
+    /**
+     * Xuất toàn bộ ghi chú ra file JSON.
+     *
+     * [phrase] rỗng/null: xuất JSON thuần như trước. Có [phrase]: file được mã hoá
+     * AES-256-GCM (PBKDF2-HMAC-SHA256) để không lộ nội dung khi file nằm ở bộ nhớ
+     * dùng chung. Mảng ký tự của mật khẩu luôn được xoá sau khi dùng.
+     */
+    fun export(context: Context, uri: Uri, phrase: String? = null) {
         if (busy) return
         viewModelScope.launch {
             busy = true
+            val chars = phrase?.toCharArray() ?: CharArray(0)
+            val encrypted = chars.isNotEmpty()
             val result = runCatching {
                 val rows = repository.exportSnapshot()
                 val export = Transfer.buildExport(rows)
+                val payload = if (encrypted) {
+                    withContext(Dispatchers.Default) { Transfer.sealExport(export.json, chars) }
+                        ?: error("seal failed")
+                } else {
+                    export.json
+                }
                 val appContext = context.applicationContext
                 withContext(Dispatchers.IO) {
                     val stream = appContext.contentResolver.openOutputStream(uri, "wt")
                         ?: error("open failed")
-                    stream.use { it.write(export.json.toByteArray(Charsets.UTF_8)) }
+                    stream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
                 }
                 export
             }
+            PasswordCrypto.wipe(chars)
             busy = false
             message = result.fold(
                 onSuccess = { export ->
-                    if (export.skippedLocked > 0) {
-                        UiText.res(
+                    when {
+                        encrypted -> UiText.res(
+                            R.string.settings_export_success_encrypted,
+                            export.exported,
+                        )
+
+                        export.skippedLocked > 0 -> UiText.res(
                             R.string.settings_export_success_skipped,
                             export.exported,
                             export.skippedLocked,
                         )
-                    } else {
-                        UiText.res(R.string.settings_export_success, export.exported)
+
+                        else -> UiText.res(R.string.settings_export_success, export.exported)
                     }
                 },
                 onFailure = { UiText.res(R.string.settings_export_failed) },
@@ -80,10 +102,16 @@ class SettingsViewModel(
         }
     }
 
-    fun import(context: Context, uri: Uri) {
+    /**
+     * Nhập ghi chú từ file JSON (thuần hoặc đã mã hoá bằng mật khẩu).
+     * File quá lớn bị chặn khi đọc stream, trước khi parse.
+     */
+    fun import(context: Context, uri: Uri, phrase: String? = null) {
         if (busy) return
         viewModelScope.launch {
             busy = true
+            val chars = phrase?.toCharArray() ?: CharArray(0)
+            val phraseOrNull = chars.takeIf { it.isNotEmpty() }
             val result = runCatching {
                 val appContext = context.applicationContext
                 val bytes = withContext(Dispatchers.IO) {
@@ -95,12 +123,17 @@ class SettingsViewModel(
                     Plan.ImportFailed(ImportError.TOO_LARGE)
                 } else {
                     val raw = String(bytes, Charsets.UTF_8)
-                    when (val plan = Transfer.parseImport(raw)) {
+                    // PBKDF2 tốn CPU: chạy ngoài main thread.
+                    val plan = withContext(Dispatchers.Default) {
+                        Transfer.parseImport(raw, phraseOrNull)
+                    }
+                    when (plan) {
                         is Transfer.ImportPlan.Failure -> Plan.ImportFailed(plan.error)
                         is Transfer.ImportPlan.Success -> Plan.Imported(insertAll(plan.notes))
                     }
                 }
             }
+            PasswordCrypto.wipe(chars)
             busy = false
             message = result.fold(
                 onSuccess = { plan ->
@@ -155,5 +188,7 @@ class SettingsViewModel(
         ImportError.NEWER_VERSION -> R.string.settings_import_error_newer_version
         ImportError.FOREIGN_APP -> R.string.settings_import_error_foreign_app
         ImportError.EMPTY -> R.string.settings_import_error_empty
+        ImportError.PASSWORD_REQUIRED -> R.string.settings_import_error_passphrase_required
+        ImportError.BAD_PASSWORD -> R.string.settings_import_error_bad_passphrase
     }
 }

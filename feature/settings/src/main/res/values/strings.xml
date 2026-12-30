@@ -42,6 +42,17 @@
     <string name="settings_import_error_newer_version">Import failed: file was created by a newer version.</string>
     <string name="settings_import_error_foreign_app">Import failed: file was not created by VNotes.</string>
     <string name="settings_import_error_empty">Import failed: no valid notes found.</string>
+    <string name="settings_import_error_passphrase_required">Import failed: this file is encrypted, enter its passphrase.</string>
+    <string name="settings_import_error_bad_passphrase">Import failed: wrong passphrase or damaged file.</string>
+
+    <string name="settings_export_success_encrypted">Exported %1$d notes to an encrypted file.</string>
+
+    <string name="settings_passphrase_label">Passphrase</string>
+    <string name="settings_passphrase_export_title">Protect the export</string>
+    <string name="settings_passphrase_export_desc">Enter a passphrase to encrypt the backup with AES-256-GCM. Leave it empty to write plain JSON instead.</string>
+    <string name="settings_passphrase_import_title">Encrypted backup</string>
+    <string name="settings_passphrase_import_desc">Enter the passphrase used for this file. Leave it empty if the file is plain JSON.</string>
+    <string name="settings_passphrase_continue">Continue</string>
 
     <string name="about_title">About</string>
     <string name="about_tagline">A private, offline note taking app</string>
@@ -49,12 +60,12 @@
     <string name="about_section_features">Features</string>
     <string name="about_feature_1">Text notes and checklists, with Markdown formatting and live preview</string>
     <string name="about_feature_2">Pin, favorite, archive, trash with restore, 8 colors and tags</string>
-    <string name="about_feature_3">Search, filter and sort your notes</string>
+    <string name="about_feature_3">Search, filter and sort your notes, with accent-insensitive search for Vietnamese</string>
     <string name="about_feature_4">Reminders that open the note straight from the notification</string>
     <string name="about_feature_5">Per-note encryption with biometric or screen-lock unlock</string>
-    <string name="about_feature_6">JSON export and import without any storage permission</string>
+    <string name="about_feature_6">JSON export and import without any storage permission, optionally encrypted with a passphrase</string>
     <string name="about_section_security">Security</string>
-    <string name="about_security_text">VNotes works fully offline, requests no INTERNET permission, disables system backup and keeps locked note content encrypted with AES-256-GCM keys stored in the Android Keystore. Exported files never contain locked notes.</string>
+    <string name="about_security_text">VNotes works fully offline, requests no INTERNET permission, disables system backup and keeps locked note content encrypted with AES-256-GCM keys stored in the Android Keystore. Exported files never contain locked notes. While a locked note is open, screenshots and the recent-apps thumbnail are blocked, and backups can be encrypted with a passphrase using PBKDF2-HMAC-SHA256.</string>
     <string name="about_section_legal">Legal</string>
     <string name="about_legal_text">Provided as is, without warranty. You own your data: it stays on this device unless you export it.</string>
 </resources>

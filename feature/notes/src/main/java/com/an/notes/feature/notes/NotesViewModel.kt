@@ -2,6 +2,7 @@ package com.an.notes.feature.notes
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.an.notes.core.common.text.SearchKey
 import com.an.notes.core.data.db.NoteWithTags
 import com.an.notes.core.data.repository.NotesRepository
 import com.an.notes.core.data.reminder.ReminderScheduler
@@ -106,7 +107,8 @@ class NotesViewModel(
     }
 
     private fun buildState(all: List<NoteWithTags>, f: Filters): NotesUiState {
-        val needle = f.query.trim()
+        // Tìm kiếm không dấu: chuẩn hoá truy vấn về cùng dạng với cột searchKey.
+        val needle = SearchKey.normalize(f.query)
         val trashCount = all.count { it.note.trashed }
 
         val visible = all.asSequence()
@@ -122,9 +124,12 @@ class NotesViewModel(
             .filter { row ->
                 if (needle.isEmpty()) return@filter true
                 val note = row.note
-                note.title.contains(needle, ignoreCase = true) ||
-                    // Không tìm kiếm trong ciphertext của ghi chú đã khoá.
-                    (!note.locked && note.body.contains(needle, ignoreCase = true))
+                // Dùng searchKey đã lưu; nếu trống (ví dụ bản ghi rất cũ) thì tính
+                // lại tại chỗ để không bỏ sót ghi chú.
+                val key = note.searchKey.ifEmpty {
+                    SearchKey.forNote(note.title, note.body, note.locked)
+                }
+                SearchKey.matches(key, needle)
             }
             .sortedWith(comparator(f.sort))
             .toList()

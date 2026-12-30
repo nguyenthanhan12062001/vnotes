@@ -45,6 +45,7 @@ import com.an.notes.core.common.text.FormatAction
 import com.an.notes.core.common.text.MarkdownEditing
 import com.an.notes.core.data.db.NoteEntity
 import com.an.notes.core.data.security.BiometricGate
+import com.an.notes.core.ui.security.SecureScreenEffect
 import com.an.notes.core.ui.R as CoreR
 import com.an.notes.core.ui.locale.LocalHostActivity
 import com.an.notes.core.ui.markdown.markdownToAnnotatedString
@@ -96,6 +97,9 @@ fun EditorScreen(
         vm.save()
         onBack()
     }
+
+    // Ghi chú đang khoá vừa được mở khoá: chặn chụp màn hình và ảnh Recents.
+    SecureScreenEffect(enabled = state.locked && !state.contentHidden)
 
     LaunchedEffect(state.message) {
         if (messageText != null) {

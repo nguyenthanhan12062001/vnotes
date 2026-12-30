@@ -37,7 +37,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -71,13 +73,46 @@ fun SettingsScreen(
     val language by vm.language.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
+    // Cụm mật khẩu người dùng nhập trong hộp thoại; null = xuất/nhập JSON thuần.
+    var pendingPhrase by remember { mutableStateOf<String?>(null) }
+    var showExportDialog by remember { mutableStateOf(false) }
+    var showImportDialog by remember { mutableStateOf(false) }
+
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri -> if (uri != null) vm.export(context, uri) }
+    ) { uri -> if (uri != null) vm.export(context, uri, pendingPhrase) }
 
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
-    ) { uri -> if (uri != null) vm.import(context, uri) }
+    ) { uri -> if (uri != null) vm.import(context, uri, pendingPhrase) }
+
+    if (showExportDialog) {
+        PassphraseDialog(
+            title = stringResource(R.string.settings_passphrase_export_title),
+            description = stringResource(R.string.settings_passphrase_export_desc),
+            confirmLabel = stringResource(R.string.settings_passphrase_continue),
+            onDismiss = { showExportDialog = false },
+            onConfirm = { value ->
+                pendingPhrase = value.ifEmpty { null }
+                showExportDialog = false
+                exportLauncher.launch(EXPORT_FILE_NAME)
+            },
+        )
+    }
+
+    if (showImportDialog) {
+        PassphraseDialog(
+            title = stringResource(R.string.settings_passphrase_import_title),
+            description = stringResource(R.string.settings_passphrase_import_desc),
+            confirmLabel = stringResource(R.string.settings_passphrase_continue),
+            onDismiss = { showImportDialog = false },
+            onConfirm = { value ->
+                pendingPhrase = value.ifEmpty { null }
+                showImportDialog = false
+                importLauncher.launch(IMPORT_MIME_TYPES)
+            },
+        )
+    }
 
     BackHandler(onBack = onBack)
 

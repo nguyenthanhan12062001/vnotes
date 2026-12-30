@@ -77,7 +77,7 @@ fun markdownToAnnotatedString(source: String, codeBackground: Color): AnnotatedS
                     inlineFallback = codeBackground,
                 )
 
-                line.trim() == "---" -> append(
+                line.trim() == "---" -> appendStyled(
                     "────────────",
                     SpanStyle(color = Color.Gray),
                 )
@@ -100,7 +100,7 @@ private fun AnnotatedString.Builder.appendStyled(
 }
 
 private fun AnnotatedString.Builder.heading(text: String, scale: Float, codeBackground: Color) {
-    pushStyle(SpanStyle(fontSize = em * scale, fontWeight = FontWeight.Bold))
+    pushStyle(SpanStyle(fontSize = scale.em, fontWeight = FontWeight.Bold))
     inline(text, codeBackground)
     pop()
 }

@@ -7,8 +7,8 @@ import androidx.room.RoomDatabase
 
 @Database(
     entities = [NoteEntity::class, TagEntity::class, NoteTagCrossRef::class],
-    version = 1,
-    exportSchema = false,
+    version = 2,
+    exportSchema = true,
 )
 abstract class NotesDatabase : RoomDatabase() {
 
@@ -24,12 +24,16 @@ abstract class NotesDatabase : RoomDatabase() {
         fun getInstance(context: Context): NotesDatabase {
             val appContext = context.applicationContext
             return instance ?: synchronized(this) {
-                instance ?: Room.databaseBuilder(appContext, NotesDatabase::class.java, DB_NAME)
-                    // Không bật fallbackToDestructiveMigration: dữ liệu người dùng phải
-                    // được migrate có kiểm soát khi tăng version.
-                    .build()
-                    .also { instance = it }
+                instance ?: build(appContext).also { instance = it }
             }
         }
+
+        /** Tách riêng để test (Robolectric) dùng cùng cấu hình migration với app. */
+        fun build(context: Context, name: String = DB_NAME): NotesDatabase =
+            Room.databaseBuilder(context.applicationContext, NotesDatabase::class.java, name)
+                // Không bật fallbackToDestructiveMigration: dữ liệu người dùng phải
+                // được migrate có kiểm soát khi tăng version.
+                .addMigrations(NotesMigrations.MIGRATION_1_2)
+                .build()
     }
 }

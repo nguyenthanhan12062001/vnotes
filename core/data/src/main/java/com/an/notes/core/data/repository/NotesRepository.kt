@@ -2,6 +2,7 @@ package com.an.notes.core.data.repository
 
 import androidx.room.withTransaction
 import com.an.notes.core.common.text.Sanitizer
+import com.an.notes.core.common.text.SearchKey
 import com.an.notes.core.data.db.NoteDao
 import com.an.notes.core.data.db.NoteEntity
 import com.an.notes.core.data.db.NoteTagCrossRef
@@ -31,11 +32,16 @@ class NotesRepository(
      */
     suspend fun saveNote(note: NoteEntity, tagNames: List<String>): Long =
         database.withTransaction {
-            val id = if (note.id == 0L) {
-                noteDao.insert(note)
+            // Khoá tìm kiếm luôn được tính lại từ nội dung thật, không tin giá trị
+            // do tầng UI truyền xuống.
+            val stored = note.copy(
+                searchKey = SearchKey.forNote(note.title, note.body, note.locked),
+            )
+            val id = if (stored.id == 0L) {
+                noteDao.insert(stored)
             } else {
-                noteDao.update(note)
-                note.id
+                noteDao.update(stored)
+                stored.id
             }
             replaceTags(id, tagNames)
             id

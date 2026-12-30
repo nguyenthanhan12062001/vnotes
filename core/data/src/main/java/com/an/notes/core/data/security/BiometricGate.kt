@@ -3,7 +3,6 @@ package com.an.notes.core.data.security
 import android.content.Context
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
-import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 
 /**
@@ -35,8 +34,6 @@ object BiometricGate {
             return
         }
 
-        val executor = ContextCompat.getMainExecutor(activity)
-        val prompt = BiometricPrompt(activity, executor)
         val callback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                 onSuccess()
@@ -48,6 +45,10 @@ object BiometricGate {
             }
         }
 
+        // androidx.biometric 1.1.0 chỉ có constructor (FragmentActivity, callback);
+        // callback luôn được gọi trên main thread nên không cần Executor.
+        val prompt = BiometricPrompt(activity, callback)
+
         val info = BiometricPrompt.PromptInfo.Builder()
             .setTitle(title)
             .setSubtitle(subtitle)
@@ -55,6 +56,6 @@ object BiometricGate {
             .setConfirmationRequired(false)
             .build()
 
-        prompt.authenticate(info, callback)
+        prompt.authenticate(info)
     }
 }
