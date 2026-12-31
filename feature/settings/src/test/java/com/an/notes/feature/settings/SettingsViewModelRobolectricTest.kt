@@ -92,11 +92,12 @@ class SettingsViewModelRobolectricTest {
         Shadows.shadowOf(context.contentResolver).registerInputStream(uri, ByteArrayInputStream(bytes))
     }
 
-    private fun awaitNotBusy() {
-        val deadline = System.currentTimeMillis() + 5_000L
+    private fun awaitNotBusy(timeoutMs: Long = 20_000L) {
+        val deadline = System.currentTimeMillis() + timeoutMs
         while (vm.busy && System.currentTimeMillis() < deadline) {
             Thread.sleep(20)
         }
+        assertFalse("Timed out waiting for SettingsViewModel operation to finish", vm.busy)
     }
 
     @Test
@@ -163,21 +164,27 @@ class SettingsViewModelRobolectricTest {
         assertFalse(raw.contains("Sensitive"))
 
         // Missing passphrase
-        registerImportBytes(outUri, rawBytes)
-        vm.import(context, outUri, null)
+        vm.clearMessage()
+        val missingUri = testUri("enc_import_missing")
+        registerImportBytes(missingUri, rawBytes)
+        vm.import(context, missingUri, null)
         awaitNotBusy()
         assertEquals(UiText.res(R.string.settings_import_error_passphrase_required), vm.message)
 
         // Wrong passphrase
-        registerImportBytes(outUri, rawBytes)
-        vm.import(context, outUri, "wrong-backup-passphrase")
+        vm.clearMessage()
+        val wrongUri = testUri("enc_import_wrong")
+        registerImportBytes(wrongUri, rawBytes)
+        vm.import(context, wrongUri, "wrong-backup-passphrase")
         awaitNotBusy()
         assertEquals(UiText.res(R.string.settings_import_error_bad_passphrase), vm.message)
 
         // Correct passphrase
+        vm.clearMessage()
         db.clearAllTables()
-        registerImportBytes(outUri, rawBytes)
-        vm.import(context, outUri, phrase)
+        val okUri = testUri("enc_import_ok")
+        registerImportBytes(okUri, rawBytes)
+        vm.import(context, okUri, phrase)
         awaitNotBusy()
         assertEquals(UiText.res(R.string.settings_import_success, 1), vm.message)
         assertNotNull(repository.exportSnapshot().singleOrNull())

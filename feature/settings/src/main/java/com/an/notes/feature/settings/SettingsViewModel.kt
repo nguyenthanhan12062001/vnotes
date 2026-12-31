@@ -6,6 +6,7 @@ import android.provider.DocumentsContract
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.an.notes.core.common.crypto.PasswordCrypto
@@ -129,6 +130,13 @@ class SettingsViewModel(
         message = null
     }
 
+    private fun finishBusyWithMessage(nextMessage: UiText) {
+        Snapshot.withMutableSnapshot {
+            message = nextMessage
+            busy = false
+        }
+    }
+
     /** Tính toán thống kê viết lách & kiểm tra dung lượng tệp đính kèm dư thừa (100% offline). */
     fun refreshInsights(context: Context) {
         val appContext = context.applicationContext
@@ -187,8 +195,7 @@ class SettingsViewModel(
                 val referenced = runCatching { repository.allReferencedAttachmentPaths() }.getOrDefault(emptySet())
                 AttachmentStorage.deleteOrphanFiles(appContext, referenced)
             }
-            busy = false
-            message = UiText.res(R.string.settings_storage_cleaned_msg, formatBytes(freed))
+            finishBusyWithMessage(UiText.res(R.string.settings_storage_cleaned_msg, formatBytes(freed)))
             refreshInsights(appContext)
         }
     }
@@ -218,10 +225,11 @@ class SettingsViewModel(
                 export
             }
             PasswordCrypto.wipe(chars)
-            busy = false
-            message = result.fold(
-                onSuccess = { export -> exportSuccessMessage(encrypted, export.exported, export.skippedLocked) },
-                onFailure = { UiText.res(R.string.settings_export_failed) },
+            finishBusyWithMessage(
+                result.fold(
+                    onSuccess = { export -> exportSuccessMessage(encrypted, export.exported, export.skippedLocked) },
+                    onFailure = { UiText.res(R.string.settings_export_failed) },
+                ),
             )
         }
     }
@@ -261,10 +269,11 @@ class SettingsViewModel(
                 export
             }
             PasswordCrypto.wipe(chars)
-            busy = false
-            message = result.fold(
-                onSuccess = { export -> exportSuccessMessage(encrypted, export.exported, export.skippedLocked) },
-                onFailure = { UiText.res(R.string.settings_export_failed) },
+            finishBusyWithMessage(
+                result.fold(
+                    onSuccess = { export -> exportSuccessMessage(encrypted, export.exported, export.skippedLocked) },
+                    onFailure = { UiText.res(R.string.settings_export_failed) },
+                ),
             )
         }
     }
@@ -313,10 +322,11 @@ class SettingsViewModel(
                 settingsStore.setAutoBackupLastAt(System.currentTimeMillis())
                 export.exported
             }
-            busy = false
-            message = result.fold(
-                onSuccess = { count -> UiText.res(R.string.settings_auto_backup_success, count) },
-                onFailure = { UiText.res(R.string.settings_auto_backup_failed) },
+            finishBusyWithMessage(
+                result.fold(
+                    onSuccess = { count -> UiText.res(R.string.settings_auto_backup_success, count) },
+                    onFailure = { UiText.res(R.string.settings_auto_backup_failed) },
+                ),
             )
         }
     }
@@ -363,10 +373,12 @@ class SettingsViewModel(
                     }
                 }
             }
+            val appContext = context.applicationContext
             PasswordCrypto.wipe(chars)
-            busy = false
-            message = formatImportMessage(result, conflictMode)
-            refreshInsights(context)
+            finishBusyWithMessage(formatImportMessage(result, conflictMode))
+            if (result.getOrNull() is Plan.Imported) {
+                refreshInsights(appContext)
+            }
         }
     }
 
@@ -412,9 +424,10 @@ class SettingsViewModel(
                 }
             }
             PasswordCrypto.wipe(chars)
-            busy = false
-            message = formatImportMessage(result, conflictMode)
-            refreshInsights(appContext)
+            finishBusyWithMessage(formatImportMessage(result, conflictMode))
+            if (result.getOrNull() is Plan.Imported) {
+                refreshInsights(appContext)
+            }
         }
     }
 
