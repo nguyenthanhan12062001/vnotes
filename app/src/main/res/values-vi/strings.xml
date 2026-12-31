@@ -5,4 +5,10 @@
     <string name="reminder_channel_description">Thông báo khi ghi chú đến hạn nhắc</string>
     <string name="reminder_notification_text">Đến giờ xem lại ghi chú của bạn.</string>
     <string name="reminder_default_title">Ghi chú</string>
+    <string name="widget_empty">Chưa có ghi chú nào. Nhấn ＋ để thêm.</string>
+    <string name="app_lock_screen_title">VNotes đang bị khoá</string>
+    <string name="app_lock_prompt_title">Mở khoá VNotes</string>
+    <string name="app_lock_prompt_subtitle">Xác thực để truy cập ghi chú của bạn</string>
+    <string name="app_lock_unlock_button">Mở khoá</string>
+    <string name="app_lock_unavailable">Không xác thực được trên thiết bị này.</string>
 </resources>

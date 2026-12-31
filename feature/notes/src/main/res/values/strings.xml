@@ -1,15 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Ngôn ngữ mặc định: tiếng Anh. Bản tiếng Việt: values-vi/strings.xml -->
 <resources>
     <string name="notes_new">New note</string>
+    <string name="notes_new_checklist">New checklist</string>
+    <string name="notes_new_formatted">New rich text note</string>
 
-    <string name="notes_search_hint">Search notes</string>
+    <string name="notes_search_hint">Search your notes</string>
     <string name="notes_search_clear">Clear search</string>
 
-    <string name="notes_filter_active">Active</string>
-    <string name="notes_filter_archived">Archived</string>
+    <string name="notes_section_pinned">Pinned</string>
+    <string name="notes_section_others">Others</string>
+
+    <string name="notes_filter_active">Notes</string>
+    <string name="notes_filter_archived">Archive</string>
     <string name="notes_filter_trash">Trash (%1$d)</string>
-    <string name="notes_filter_favorites">Favorites</string>
+    <string name="notes_filter_favorites">Starred</string>
 
     <string name="notes_sort_label">Sort: %1$s</string>
     <string name="notes_sort_updated_desc">Recently edited</string>
@@ -17,18 +21,20 @@
     <string name="notes_sort_created_desc">Recently created</string>
     <string name="notes_sort_title_asc">Title A-Z</string>
 
-    <string name="notes_empty_search">No matching notes.</string>
-    <string name="notes_empty_trash_hint">Trash is empty.</string>
-    <string name="notes_empty_archived">No archived notes yet.</string>
-    <string name="notes_empty_all">No notes yet. Tap \"New note\" to start.</string>
+    <string name="notes_empty_search">No matching notes</string>
+    <string name="notes_empty_trash_hint">Trash is empty</string>
+    <string name="notes_empty_archived">No archived notes yet</string>
+    <string name="notes_empty_all">Notes you add appear here</string>
+    <string name="notes_empty_subtitle">Tap + to capture ideas with Vietnamese fonts &amp; Word-style formatting.</string>
 
     <string name="notes_cd_empty_trash">Empty trash</string>
+    <string name="notes_cd_toggle_layout">Switch grid or list view</string>
     <string name="notes_cd_locked">Locked</string>
     <string name="notes_cd_pinned">Pinned</string>
     <string name="notes_cd_favorite">Favorite</string>
     <string name="notes_cd_reminder">Has reminder</string>
 
-    <string name="notes_checklist_progress">%1$d/%2$d items</string>
+    <string name="notes_checklist_progress">%1$d/%2$d</string>
 
     <string name="notes_sheet_pin">Pin to top</string>
     <string name="notes_sheet_unpin">Unpin</string>
@@ -39,4 +45,21 @@
     <string name="notes_sheet_trash">Move to trash</string>
     <string name="notes_sheet_restore">Restore</string>
     <string name="notes_sheet_delete_forever">Delete permanently</string>
+    <string name="notes_sheet_notebook">Move to notebook</string>
+    <string name="notes_sheet_select">Select multiple</string>
+
+    <string name="notes_filter_reminders">Reminders</string>
+    <string name="notes_filter_locked">Locked</string>
+    <string name="notes_filter_color">Color</string>
+
+    <string name="notes_selected_count">%1$d selected</string>
+    <string name="notes_select_all">Select all</string>
+    <string name="notes_batch_color">Change color</string>
+
+    <string name="notes_notebook_dialog_title">Move to notebook</string>
+    <string name="notes_notebook_hint">Notebook name (empty to remove)</string>
+
+    <string name="notes_templates_title">Templates</string>
+    <string name="notes_templates_empty">No saved templates yet. Open any note and choose “Save as template” from the menu.</string>
+    <string name="notes_template_delete">Delete template</string>
 </resources>

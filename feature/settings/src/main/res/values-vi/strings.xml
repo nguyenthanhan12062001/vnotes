@@ -8,6 +8,20 @@
     <string name="settings_theme_dark">Tối</string>
     <string name="settings_dynamic_color">Màu theo hệ thống</string>
     <string name="settings_dynamic_color_desc">Dùng bảng màu Material You (Android 12+)</string>
+    <string name="settings_section_font">Phông chữ tiếng Việt mặc định</string>
+    <string name="settings_section_app_style">Phong cách sổ tay</string>
+    <string name="settings_style_modern">Hiện đại (kiểu Google Keep)</string>
+    <string name="settings_style_notebook">Sổ tay giấy ngoài đời thật</string>
+    <string name="settings_paper_pattern_label">Kiểu giấy</string>
+    <string name="settings_paper_ruled">Kẻ ngang</string>
+    <string name="settings_paper_grid">Ô ly</string>
+    <string name="settings_paper_dotted">Chấm bi</string>
+    <string name="settings_paper_blank">Giấy trơn</string>
+
+    <string name="settings_section_security">Bảo mật</string>
+    <string name="settings_app_lock_title">Khoá ứng dụng</string>
+    <string name="settings_app_lock_desc">Yêu cầu vân tay/mã PIN khi mở VNotes</string>
+    <string name="settings_app_lock_unavailable">Hãy thiết lập khoá màn hình trên điện thoại trước khi bật Khoá ứng dụng.</string>
 
     <string name="settings_section_language">Ngôn ngữ</string>
     <string name="settings_language_system">Theo hệ thống</string>
@@ -57,8 +71,8 @@
     <string name="about_tagline">Ứng dụng ghi chú riêng tư, hoạt động ngoại tuyến</string>
     <string name="about_version">Phiên bản %1$s</string>
     <string name="about_section_features">Tính năng</string>
-    <string name="about_feature_1">Ghi chú văn bản và danh sách việc, định dạng Markdown kèm xem trước</string>
-    <string name="about_feature_2">Ghim, yêu thích, lưu trữ, thùng rác có khôi phục, 8 màu và thẻ</string>
+    <string name="about_feature_1">Định dạng văn bản kiểu Word (đậm, nghiêng, gạch chân, màu chữ, tô sáng, căn lề, hộp ghi chú, hoàn tác/làm lại) và danh sách việc</string>
+    <string name="about_feature_2">11 phông chữ tiếng Việt (gồm 5 phông viết tay), 12 màu kiểu Google Keep, ghim, yêu thích, lưu trữ và thẻ</string>
     <string name="about_feature_3">Tìm kiếm, lọc và sắp xếp ghi chú, tìm tiếng Việt không cần gõ dấu</string>
     <string name="about_feature_4">Nhắc hẹn, bấm thông báo mở thẳng ghi chú</string>
     <string name="about_feature_5">Khoá từng ghi chú bằng sinh trắc học hoặc khoá màn hình</string>

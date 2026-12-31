@@ -17,19 +17,24 @@ data class NoteEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0L,
     val title: String = "",
-    /** Văn bản thuần, hoặc ciphertext (dạng `v1:iv:ct`) khi [locked] = true. */
+    /** Văn bản thuần, RichDocument (`vnotes-rich:1:...`), hoặc ciphertext khi [locked] = true. */
     val body: String = "",
     val type: String = TYPE_TEXT,
     /** JSON của List<ChecklistItem>; luôn là "[]" khi [locked] = true. */
     val checklist: String = "[]",
-    /**
-     * Khoá tìm kiếm đã chuẩn hoá (chữ thường, không dấu) của tiêu đề + nội dung.
-     *
-     * Với ghi chú đang khoá, khoá này chỉ chứa tiêu đề vì `body` là ciphertext.
-     * Xem [com.an.notes.core.common.text.SearchKey].
-     */
+    /** Khoá tìm kiếm đã chuẩn hoá (chữ thường, không dấu) của tiêu đề + nội dung. */
     val searchKey: String = "",
     val color: Int = 0,
+    /** Tên enum NoteFont (rỗng = dùng phông mặc định của app). */
+    val fontKey: String = "",
+    /** Tên sổ tay / thư mục (rỗng = chưa xếp vào sổ tay). */
+    val notebook: String = "",
+    /** JSON của List<NoteAttachment> (ảnh, bản vẽ tay, ghi âm .m4a). */
+    val attachmentsJson: String = EMPTY_LIST,
+    /** JSON của List<NoteTable> (bảng kẻ ô tương tác thật). */
+    val tablesJson: String = EMPTY_LIST,
+    /** Chu kỳ lặp nhắc hẹn (NONE / DAILY / WEEKLY / MONTHLY). */
+    val reminderRepeat: String = "NONE",
     val pinned: Boolean = false,
     val favorite: Boolean = false,
     val archived: Boolean = false,

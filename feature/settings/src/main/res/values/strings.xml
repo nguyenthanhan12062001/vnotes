@@ -9,6 +9,20 @@
     <string name="settings_theme_dark">Dark</string>
     <string name="settings_dynamic_color">System colors</string>
     <string name="settings_dynamic_color_desc">Use Material You palette (Android 12+)</string>
+    <string name="settings_section_font">Default Vietnamese font</string>
+    <string name="settings_section_app_style">Notebook style</string>
+    <string name="settings_style_modern">Modern (Google Keep)</string>
+    <string name="settings_style_notebook">Real paper notebook</string>
+    <string name="settings_paper_pattern_label">Paper type</string>
+    <string name="settings_paper_ruled">Ruled</string>
+    <string name="settings_paper_grid">Grid</string>
+    <string name="settings_paper_dotted">Dotted</string>
+    <string name="settings_paper_blank">Blank</string>
+
+    <string name="settings_section_security">Security</string>
+    <string name="settings_app_lock_title">App lock</string>
+    <string name="settings_app_lock_desc">Require biometric or screen lock when opening VNotes</string>
+    <string name="settings_app_lock_unavailable">Set up a device screen lock first to enable App Lock.</string>
 
     <string name="settings_section_language">Language</string>
     <string name="settings_language_system">Follow system</string>
@@ -58,8 +72,8 @@
     <string name="about_tagline">A private, offline note taking app</string>
     <string name="about_version">Version %1$s</string>
     <string name="about_section_features">Features</string>
-    <string name="about_feature_1">Text notes and checklists, with Markdown formatting and live preview</string>
-    <string name="about_feature_2">Pin, favorite, archive, trash with restore, 8 colors and tags</string>
+    <string name="about_feature_1">Word-style rich text (bold, italic, underline, colors, highlight, alignment, callouts, undo/redo) and checklists</string>
+    <string name="about_feature_2">11 Vietnamese fonts including 5 handwriting styles, 12 Google Keep-style colors, pin, star, archive and tags</string>
     <string name="about_feature_3">Search, filter and sort your notes, with accent-insensitive search for Vietnamese</string>
     <string name="about_feature_4">Reminders that open the note straight from the notification</string>
     <string name="about_feature_5">Per-note encryption with biometric or screen-lock unlock</string>

@@ -1,12 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Ngôn ngữ mặc định: tiếng Anh. Bản tiếng Việt: values-vi/strings.xml -->
 <resources>
     <string name="editor_title_new">New note</string>
     <string name="editor_title_edit">Edit note</string>
 
     <string name="editor_title_hint">Title</string>
-    <string name="editor_body_hint">Content... (use the toolbar, or type #, **bold**, *italic*, - [ ] todo)</string>
-    <string name="editor_cd_toggle_preview">Toggle Markdown preview</string>
+    <string name="editor_body_hint">Start writing… use the Word toolbar below to style, highlight, align, or pick a handwritten font.</string>
+    <string name="editor_cd_toggle_preview">Toggle reading preview</string>
+    <string name="editor_cd_undo">Undo</string>
+    <string name="editor_cd_redo">Redo</string>
+
+    <string name="editor_color_sheet_title">Note color</string>
+    <string name="editor_font_sheet_title">Note font</string>
+    <string name="editor_word_count">%1$d words</string>
 
     <string name="editor_menu_pin">Pin to top</string>
     <string name="editor_menu_unpin">Unpin</string>
@@ -15,7 +20,7 @@
     <string name="editor_menu_archive">Archive</string>
     <string name="editor_menu_unarchive">Unarchive</string>
     <string name="editor_menu_to_checklist">Convert to checklist</string>
-    <string name="editor_menu_to_text">Convert to text</string>
+    <string name="editor_menu_to_text">Convert to rich text</string>
     <string name="editor_menu_reminder">Set reminder</string>
     <string name="editor_menu_lock">Lock note (encrypt)</string>
     <string name="editor_menu_remove_lock">Remove lock</string>
@@ -35,23 +40,117 @@
     <string name="editor_error_decrypt">This note cannot be decrypted on this device.</string>
     <string name="editor_error_save">Could not save the note.</string>
 
+    <string name="editor_format_size_panel">Headings &amp; size</string>
+    <string name="editor_format_paragraph_panel">Alignment &amp; blocks</string>
+    <string name="editor_format_text_color">Text color</string>
+    <string name="editor_format_highlight">Highlight</string>
     <string name="editor_format_h1">Heading 1</string>
     <string name="editor_format_h2">Heading 2</string>
     <string name="editor_format_h3">Heading 3</string>
+    <string name="editor_size_small">Small</string>
+    <string name="editor_size_normal">Normal</string>
+    <string name="editor_size_large">Large</string>
+    <string name="editor_size_xl">XL</string>
     <string name="editor_format_bold">Bold</string>
     <string name="editor_format_italic">Italic</string>
+    <string name="editor_format_underline">Underline</string>
     <string name="editor_format_strike">Strikethrough</string>
-    <string name="editor_format_code">Code</string>
+    <string name="editor_format_code">Inline code</string>
     <string name="editor_format_quote">Quote</string>
     <string name="editor_format_bullet">Bullet list</string>
     <string name="editor_format_numbered">Numbered list</string>
-    <string name="editor_format_checkbox">To-do item</string>
-    <string name="editor_format_divider">Horizontal rule</string>
+    <string name="editor_format_checkbox">Checklist item</string>
+    <string name="editor_format_divider">Divider</string>
+    <string name="editor_format_clear">Clear formatting</string>
+    <string name="editor_align_left">Align left</string>
+    <string name="editor_align_center">Align center</string>
+    <string name="editor_align_right">Align right</string>
+    <string name="editor_align_justify">Justify</string>
+    <string name="editor_indent_increase">Increase indent</string>
+    <string name="editor_indent_decrease">Decrease indent</string>
+    <string name="editor_callout_note">Note</string>
+    <string name="editor_callout_tip">Tip</string>
+    <string name="editor_callout_warn">Warn</string>
+    <string name="editor_code_block">Code</string>
 
-    <string name="editor_checklist_item_hint">Item text</string>
+    <string name="editor_ribbon_open">Open full formatting panel</string>
+    <string name="editor_ribbon_tab_text">Font</string>
+    <string name="editor_ribbon_tab_paragraph">Paragraph</string>
+    <string name="editor_ribbon_tab_insert">Insert</string>
+    <string name="editor_ribbon_tab_tools">Tools</string>
+
+    <string name="editor_ribbon_styles">Style gallery</string>
+    <string name="editor_style_normal">Normal</string>
+    <string name="editor_style_title">Title</string>
+    <string name="editor_style_subtitle">Subtitle</string>
+    <string name="editor_style_quote">Quote</string>
+    <string name="editor_style_emphasis">Emphasis</string>
+
+    <string name="editor_ribbon_font_size">Font size</string>
+    <string name="editor_ribbon_font_pt">%1$d pt</string>
+    <string name="editor_ribbon_selection_font">Font for selected text</string>
+    <string name="editor_ribbon_font_note_default">Note default</string>
+    <string name="editor_format_superscript">Superscript</string>
+    <string name="editor_format_subscript">Subscript</string>
+
+    <string name="editor_ribbon_case">Change case</string>
+    <string name="editor_case_upper">UPPER</string>
+    <string name="editor_case_lower">lower</string>
+    <string name="editor_case_title">Title Case</string>
+    <string name="editor_case_sentence">Sentence</string>
+
+    <string name="editor_ribbon_letter_spacing">Character spacing</string>
+    <string name="editor_spacing_tight">Tight</string>
+    <string name="editor_spacing_normal">Normal</string>
+    <string name="editor_spacing_loose">Loose</string>
+    <string name="editor_spacing_wide">Wide</string>
+
+    <string name="editor_ribbon_align">Alignment</string>
+    <string name="editor_ribbon_indent">Indentation</string>
+    <string name="editor_ribbon_indent_level">Level %1$d/%2$d</string>
+    <string name="editor_ribbon_line_spacing">Line spacing</string>
+    <string name="editor_ribbon_lists_blocks">Lists &amp; blocks</string>
+    <string name="editor_ribbon_shading">Paragraph shading</string>
+    <string name="editor_ribbon_left_border">Left accent border</string>
+
+    <string name="editor_painter_label">Format painter</string>
+    <string name="editor_painter_active_hint">Style copied — select text, then tap Apply</string>
+    <string name="editor_painter_apply">Apply</string>
+    <string name="editor_painter_cancel">Cancel</string>
+
+    <string name="editor_insert_date_time">Date &amp; time</string>
+    <string name="editor_insert_today">Today</string>
+    <string name="editor_insert_now">Current time</string>
+    <string name="editor_insert_full_datetime">Date &amp; time</string>
+    <string name="editor_insert_templates">Quick templates</string>
+    <string name="editor_template_meeting">Meeting notes</string>
+    <string name="editor_template_daily">Daily plan</string>
+    <string name="editor_template_table">3-column table</string>
+    <string name="editor_insert_symbols">Symbols</string>
+
+    <string name="editor_tools_stats">Document stats</string>
+    <string name="editor_tools_words">Words</string>
+    <string name="editor_tools_chars">Characters</string>
+    <string name="editor_tools_paragraphs">Paragraphs</string>
+    <string name="editor_tools_read_time">Read time</string>
+    <string name="editor_tools_read_min">%1$d min</string>
+    <string name="editor_tools_find_replace">Find &amp; replace</string>
+    <string name="editor_tools_clear_all">Reset all formatting</string>
+    <string name="editor_tools_clear_all_desc">Keep plain text, remove every style</string>
+    <string name="editor_tools_painter_desc">Copy formatting from current word to another selection</string>
+
+    <string name="editor_find_hint">Find in note…</string>
+    <string name="editor_replace_hint">Replace with…</string>
+    <string name="editor_find_count">%1$d/%2$d</string>
+    <string name="editor_find_none">0</string>
+    <string name="editor_replace_one">Replace</string>
+    <string name="editor_replace_all">All</string>
+    <string name="editor_replaced_toast">Replaced %1$d match(es)</string>
+
+    <string name="editor_checklist_item_hint">List item</string>
     <string name="editor_checklist_add">Add item</string>
     <string name="editor_checklist_remove">Remove item</string>
-    <string name="editor_checklist_done">%1$d/%2$d items done</string>
+    <string name="editor_checklist_done">%1$d/%2$d done</string>
 
     <string name="editor_tag_add">Add tag</string>
     <string name="editor_tag_name">Tag name</string>
@@ -67,4 +166,64 @@
     <string name="editor_reminder_tomorrow_8">Tomorrow at 08:00</string>
     <string name="editor_reminder_line">Reminder: %1$s</string>
     <string name="editor_reminder_passed">%1$s (passed)</string>
+    <string name="editor_reminder_repeat_label">Repeat</string>
+    <string name="editor_repeat_none">Once</string>
+    <string name="editor_repeat_daily">Daily</string>
+    <string name="editor_repeat_weekly">Weekly</string>
+    <string name="editor_repeat_monthly">Monthly</string>
+
+    <string name="editor_menu_notebook">Move to notebook</string>
+    <string name="editor_menu_add_photo">Add photo</string>
+    <string name="editor_menu_add_drawing">Add drawing</string>
+    <string name="editor_menu_record_audio">Record voice memo</string>
+    <string name="editor_menu_insert_table">Insert table</string>
+    <string name="editor_menu_history">Version history</string>
+    <string name="editor_menu_save_template">Save as template</string>
+    <string name="editor_menu_export">Export &amp; share</string>
+
+    <string name="editor_notebook_title">Notebook</string>
+    <string name="editor_notebook_hint">e.g. Work, Journal, Study</string>
+    <string name="editor_notebook_clear">Remove</string>
+
+    <string name="editor_drawing_title">Sketch pad</string>
+    <string name="editor_drawing_save">Save</string>
+    <string name="editor_drawing_cancel">Close</string>
+    <string name="editor_drawing_clear">Clear canvas</string>
+    <string name="editor_drawing_pen">Pen</string>
+    <string name="editor_drawing_eraser">Eraser</string>
+
+    <string name="editor_attach_photo">Photo attachment</string>
+    <string name="editor_attach_drawing">Drawing attachment</string>
+    <string name="editor_attach_remove">Remove attachment</string>
+    <string name="editor_recording_label">Recording… %1$s</string>
+    <string name="editor_recording_stop">Stop and save</string>
+    <string name="editor_recording_error">Could not start audio recording.</string>
+    <string name="editor_recording_perm_denied">Microphone permission denied.</string>
+    <string name="editor_audio_label">Voice memo • %1$s</string>
+    <string name="editor_audio_play">Play voice memo</string>
+    <string name="editor_audio_pause">Pause voice memo</string>
+
+    <string name="editor_table_title">Table %1$d</string>
+    <string name="editor_table_header_row">Header</string>
+    <string name="editor_table_delete">Delete table</string>
+    <string name="editor_table_add_row">Row</string>
+    <string name="editor_table_remove_row">Row</string>
+    <string name="editor_table_add_col">Col</string>
+    <string name="editor_table_remove_col">Col</string>
+
+    <string name="editor_history_title">Version history</string>
+    <string name="editor_history_empty">No saved revisions yet. Changes are snapshotted automatically as you save.</string>
+    <string name="editor_history_restore">Restore</string>
+    <string name="editor_history_restored">Revision restored.</string>
+
+    <string name="editor_template_save_title">Save as template</string>
+    <string name="editor_template_name_hint">Template name</string>
+    <string name="editor_template_saved">Saved to templates.</string>
+
+    <string name="editor_export_title">Export &amp; share</string>
+    <string name="editor_export_pdf">PDF document (.pdf)</string>
+    <string name="editor_export_png">Image card (.png)</string>
+    <string name="editor_export_markdown">Markdown (.md)</string>
+    <string name="editor_export_txt">Plain text (.txt)</string>
+    <string name="editor_export_error">Could not export note.</string>
 </resources>

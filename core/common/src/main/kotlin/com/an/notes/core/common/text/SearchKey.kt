@@ -43,7 +43,12 @@ object SearchKey {
      * bao giờ đưa ciphertext vào chỉ mục tìm kiếm.
      */
     fun forNote(title: String, body: String, locked: Boolean): String =
-        if (locked) normalize(title) else normalize("$title $body")
+        if (locked) {
+            normalize(title)
+        } else {
+            val plain = com.an.notes.core.common.rich.RichDocumentCodec.extractPlainText(body)
+            normalize("$title $plain")
+        }
 
     fun matches(noteKey: String, normalizedNeedle: String): Boolean =
         normalizedNeedle.isEmpty() || noteKey.contains(normalizedNeedle)

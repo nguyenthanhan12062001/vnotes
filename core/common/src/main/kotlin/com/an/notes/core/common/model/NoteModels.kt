@@ -9,11 +9,43 @@ data class ChecklistItem(
     val done: Boolean = false,
 )
 
+/** Loại tệp đính kèm cục bộ (100% offline trong bộ nhớ riêng của app). */
+@Serializable
+enum class AttachmentType {
+    IMAGE, DRAWING, AUDIO
+}
+
+/** Tệp đính kèm của ghi chú (ảnh, bản vẽ tay, ghi âm .m4a). */
+@Serializable
+data class NoteAttachment(
+    val id: String,
+    val type: AttachmentType,
+    /** Đường dẫn file nội bộ (trong `filesDir/attachments/`). */
+    val path: String,
+    val label: String = "",
+    val durationMs: Long = 0L,
+    val createdAt: Long = 0L,
+)
+
+/** Bảng kẻ ô tương tác thật bên trong ghi chú. */
+@Serializable
+data class NoteTable(
+    val id: String,
+    val rows: List<List<String>> = listOf(
+        listOf("", "", ""),
+        listOf("", "", ""),
+    ),
+    val hasHeader: Boolean = true,
+) {
+    val columnCount: Int get() = rows.firstOrNull()?.size ?: 0
+}
+
 /** Nội dung được mã hoá của một ghi chú bị khoá. */
 @Serializable
 data class SecretContent(
     val body: String = "",
     val checklist: List<ChecklistItem> = emptyList(),
+    val tables: List<NoteTable> = emptyList(),
 )
 
 /**
@@ -28,7 +60,11 @@ data class ExportBackupNote(
     val body: String = "",
     val type: String = "text",
     val checklist: List<ChecklistItem> = emptyList(),
+    val tables: List<NoteTable> = emptyList(),
     val color: Int = 0,
+    val fontKey: String = "",
+    val notebook: String = "",
+    val reminderRepeat: String = "NONE",
     val pinned: Boolean = false,
     val favorite: Boolean = false,
     val archived: Boolean = false,

@@ -1,130 +1,580 @@
 package com.an.notes.feature.notes
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckBox
+import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.TableChart
 import com.an.notes.core.common.model.AppJson
+import com.an.notes.core.common.model.AttachmentType
+import com.an.notes.core.common.rich.RichBlockType
+import com.an.notes.core.common.rich.RichDocument
+import com.an.notes.core.common.rich.RichDocumentCodec
+import com.an.notes.core.common.settings.AppStyle
+import com.an.notes.core.common.settings.NoteFont
 import com.an.notes.core.data.db.NoteWithTags
 import com.an.notes.core.ui.R as CoreR
+import com.an.notes.core.ui.theme.AppFonts
+import com.an.notes.core.ui.theme.LocalAppStyle
+import com.an.notes.core.ui.theme.LocalDefaultNoteFont
+import com.an.notes.core.ui.theme.LocalPaperPattern
+import com.an.notes.core.ui.theme.NotebookRibbonTab
+import com.an.notes.core.ui.theme.noteBorderColor
 import com.an.notes.core.ui.theme.noteContainerColor
+import com.an.notes.core.ui.theme.notebookPaper
+import com.an.notes.core.ui.theme.richHighlightColor
+import com.an.notes.core.ui.theme.richTextColor
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
- * Thẻ ghi chú trong danh sách.
- *
- * Bảo mật: ghi chú đang khoá KHÔNG bao giờ hiển thị nội dung — [buildPreview]
- * trả về chuỗi "đã mã hoá" và không đọc trường body.
+ * Thẻ ghi chú phong cách Google Keep hiện đại:
+ * - Bo góc lớn, viền mảnh tinh tế, 12 bảng màu dịu mắt.
+ * - Hiển thị tiêu đề và bản xem trước đúng **phông chữ riêng** của từng ghi chú.
+ * - Tuyệt đối không đọc `body` khi ghi chú đang khoá (mã hoá AES).
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun NoteCard(
     row: NoteWithTags,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    isSelected: Boolean = false,
 ) {
     val note = row.note
-    val preview = notePreview(row)
+    val defaultFont = LocalDefaultNoteFont.current
+    val appStyle = LocalAppStyle.current
+    val paperPattern = LocalPaperPattern.current
+    val isNotebookMode = appStyle == AppStyle.NOTEBOOK
+    val darkTheme = isSystemInDarkTheme()
+    val noteFont = remember(note.fontKey, defaultFont) {
+        NoteFont.fromName(note.fontKey) ?: defaultFont
+    }
+    val fontFamily = AppFonts.fontFamily(noteFont)
+    val fontScale = AppFonts.sizeMultiplier(noteFont)
 
-    Card(
-        modifier = Modifier
+    val containerColor = noteContainerColor(note.color)
+    val borderColor = if (isSelected) MaterialTheme.colorScheme.primary else noteBorderColor(note.color)
+    val corner = if (isNotebookMode) 10.dp else 18.dp
+    val attachments = remember(note.attachmentsJson, note.locked) {
+        if (note.locked) emptyList() else AppJson.decodeAttachments(note.attachmentsJson)
+    }
+    val tables = remember(note.tablesJson, note.locked) {
+        if (note.locked) emptyList() else AppJson.decodeTables(note.tablesJson)
+    }
+
+    Surface(
+        modifier = modifier
             .fillMaxWidth()
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
-        colors = CardDefaults.cardColors(containerColor = noteContainerColor(note.color)),
+            .clip(RoundedCornerShape(corner))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .semantics(mergeDescendants = true) {},
+        shape = RoundedCornerShape(corner),
+        color = containerColor,
+        border = BorderStroke(if (isSelected) 2.5.dp else 1.dp, borderColor),
+        tonalElevation = if (note.color == 0) 1.dp else 0.dp,
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (isNotebookMode) {
+                        Modifier.notebookPaper(
+                            pattern = paperPattern,
+                            darkTheme = darkTheme,
+                            showMarginLine = false,
+                            showBindingHoles = false,
+                            lineSpacingDp = 22.dp,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
+        ) {
+            if (isNotebookMode && note.pinned) {
+                NotebookRibbonTab(
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(end = 12.dp),
+                )
+            }
+            if (isSelected) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Default.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
+            }
+            Column(modifier = Modifier.padding(14.dp)) {
+            // Header: tiêu đề + icon trạng thái nhỏ gọn
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+            ) {
                 Text(
                     text = note.title.ifBlank { stringResource(CoreR.string.note_untitled) },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = fontFamily,
+                        fontSize = (16f * fontScale).sp,
+                        lineHeight = (22f * fontScale).sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                if (note.locked) {
-                    Badge(Icons.Default.Lock, stringResource(R.string.notes_cd_locked))
-                }
-                if (note.pinned) {
-                    Badge(Icons.Default.PushPin, stringResource(R.string.notes_cd_pinned))
-                }
-                if (note.favorite) {
-                    Badge(Icons.Default.Star, stringResource(R.string.notes_cd_favorite))
-                }
-                if (note.reminderAt != null) {
-                    Badge(Icons.Default.Notifications, stringResource(R.string.notes_cd_reminder))
+                if (note.locked || note.pinned || note.favorite) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(start = 6.dp, top = 2.dp),
+                    ) {
+                        if (note.locked) {
+                            Icon(
+                                Icons.Default.Lock,
+                                contentDescription = stringResource(R.string.notes_cd_locked),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(15.dp),
+                            )
+                        }
+                        if (note.favorite) {
+                            Icon(
+                                Icons.Default.Star,
+                                contentDescription = stringResource(R.string.notes_cd_favorite),
+                                tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                        if (note.pinned) {
+                            Icon(
+                                Icons.Default.PushPin,
+                                contentDescription = stringResource(R.string.notes_cd_pinned),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(15.dp),
+                            )
+                        }
+                    }
                 }
             }
 
-            if (preview.isNotBlank()) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = preview,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 5,
-                    overflow = TextOverflow.Ellipsis,
+            Spacer(Modifier.height(6.dp))
+
+            // Nội dung preview (tuyệt đối không giải mã/đọc body nếu đã khoá)
+            when {
+                note.locked -> LockedPreviewBanner()
+                note.isChecklist -> ChecklistPreview(
+                    checklistJson = note.checklist,
+                    fontFamily = fontFamily,
+                    fontScale = fontScale,
+                )
+                note.body.isNotBlank() -> RichBodyPreview(
+                    rawBody = note.body,
+                    fontFamily = fontFamily,
+                    fontScale = fontScale,
                 )
             }
 
-            if (row.tags.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
+            val hasReminder = note.reminderAt != null
+            val hasTags = row.tags.isNotEmpty()
+            val hasNotebook = note.notebook.isNotBlank()
+            val hasMedia = attachments.isNotEmpty() || tables.isNotEmpty()
+            val showFontTag = note.fontKey.isNotBlank() && noteFont != defaultFont
+
+            if (hasReminder || hasTags || hasNotebook || hasMedia || showFontTag) {
+                Spacer(Modifier.height(10.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (hasNotebook) {
+                        PillBadge(
+                            text = note.notebook,
+                            icon = {
+                                Icon(
+                                    Icons.Default.FolderOpen,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(12.dp),
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                            },
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                    if (attachments.any { it.type != AttachmentType.AUDIO }) {
+                        val visualCount = attachments.count { it.type != AttachmentType.AUDIO }
+                        PillBadge(
+                            text = "$visualCount",
+                            icon = {
+                                Icon(
+                                    Icons.Default.AttachFile,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(12.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                            containerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (attachments.any { it.type == AttachmentType.AUDIO }) {
+                        val audioCount = attachments.count { it.type == AttachmentType.AUDIO }
+                        PillBadge(
+                            text = "$audioCount",
+                            icon = {
+                                Icon(
+                                    Icons.Default.Mic,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(12.dp),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            },
+                            containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                            contentColor = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    if (tables.isNotEmpty()) {
+                        PillBadge(
+                            text = "${tables.size}",
+                            icon = {
+                                Icon(
+                                    Icons.Default.TableChart,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(12.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                            containerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    note.reminderAt?.let { millis ->
+                        val dateText = remember(millis) {
+                            SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date(millis))
+                        }
+                        PillBadge(
+                            text = dateText,
+                            icon = {
+                                Icon(
+                                    Icons.Default.Notifications,
+                                    contentDescription = stringResource(R.string.notes_cd_reminder),
+                                    modifier = Modifier.size(12.dp),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            },
+                            containerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    row.tags.take(3).forEach { tag ->
+                        PillBadge(
+                            text = "#${tag.name}",
+                            containerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f),
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (row.tags.size > 3) {
+                        PillBadge(
+                            text = "+${row.tags.size - 3}",
+                            containerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f),
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (showFontTag) {
+                        PillBadge(
+                            text = noteFont.displayName,
+                            containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f),
+                            contentColor = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
+        }
+        }
+    }
+}
+
+@Composable
+private fun LockedPreviewBanner() {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Default.Lock,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(15.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = stringResource(CoreR.string.note_locked_preview),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChecklistPreview(
+    checklistJson: String,
+    fontFamily: androidx.compose.ui.text.font.FontFamily,
+    fontScale: Float,
+) {
+    val items = remember(checklistJson) { AppJson.decodeChecklist(checklistJson) }
+    if (items.isEmpty()) return
+    val done = items.count { it.done }
+    val total = items.size
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LinearProgressIndicator(
+                progress = { done.toFloat() / total.coerceAtLeast(1).toFloat() },
+                modifier = Modifier
+                    .weight(1f)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(999.dp)),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
+                strokeCap = StrokeCap.Round,
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.notes_checklist_progress, done, total),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        items.take(4).forEach { item ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = if (item.done) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
+                    contentDescription = null,
+                    tint = if (item.done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(15.dp),
+                )
+                Spacer(Modifier.width(6.dp))
                 Text(
-                    text = row.tags.joinToString(" ") { "#${it.name}" },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = item.text,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontFamily = fontFamily,
+                        fontSize = (13.5f * fontScale).sp,
+                        lineHeight = (19f * fontScale).sp,
+                        textDecoration = if (item.done) TextDecoration.LineThrough else TextDecoration.None,
+                    ),
+                    color = if (item.done) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun Badge(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String) {
-    Spacer(Modifier.size(4.dp))
-    Icon(icon, contentDescription = description, modifier = Modifier.size(16.dp))
-}
-
-/**
- * Rút gọn nội dung để hiển thị trong danh sách.
- * Với ghi chú đã khoá, tuyệt đối không đọc `body`.
- */
-@Composable
-private fun notePreview(row: NoteWithTags): String {
-    val note = row.note
-    if (note.locked) return stringResource(CoreR.string.note_locked_preview)
-
-    if (note.isChecklist) {
-        val items = AppJson.decodeChecklist(note.checklist)
-        if (items.isEmpty()) return ""
-        val done = items.count { it.done }
-        val firstLines = items.take(3).joinToString("\n") { item ->
-            (if (item.done) "\u2611 " else "\u2610 ") + item.text
+        if (items.size > 4) {
+            Text(
+                text = "+${items.size - 4}…",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-        val progress = stringResource(R.string.notes_checklist_progress, done, items.size)
-        return "$progress\n$firstLines"
     }
-    return note.body.lineSequence().filter { it.isNotBlank() }.take(4).joinToString("\n")
+}
+
+@Composable
+private fun RichBodyPreview(
+    rawBody: String,
+    fontFamily: androidx.compose.ui.text.font.FontFamily,
+    fontScale: Float,
+) {
+    val doc = remember(rawBody) { RichDocumentCodec.decode(rawBody) }
+    val textColors = List(RichDocument.TEXT_COLOR_COUNT) { idx -> richTextColor(idx) }
+    val highlightColors = List(RichDocument.HIGHLIGHT_COLOR_COUNT) { idx -> richHighlightColor(idx) }
+    val quoteColor = MaterialTheme.colorScheme.onSurfaceVariant
+
+    val previewText = remember(doc, textColors, highlightColors, quoteColor) {
+        buildCardPreviewAnnotated(doc, textColors, highlightColors, quoteColor)
+    }
+
+    if (previewText.isEmpty()) return
+    Text(
+        text = previewText,
+        style = MaterialTheme.typography.bodyMedium.copy(
+            fontFamily = fontFamily,
+            fontSize = (13.5f * fontScale).sp,
+            lineHeight = (19.5f * fontScale).sp,
+        ),
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.86f),
+        maxLines = 7,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+private fun buildCardPreviewAnnotated(
+    doc: com.an.notes.core.common.rich.RichDocument,
+    textColors: List<Color>,
+    highlightColors: List<Color>,
+    quoteColor: Color,
+): AnnotatedString = buildAnnotatedString {
+    val lines = doc.text.split("\n")
+    var charOffset = 0
+    var appendedLines = 0
+    for ((pIdx, line) in lines.withIndex()) {
+        val lineStart = charOffset
+        val lineEnd = lineStart + line.length
+        charOffset = lineEnd + 1
+
+        val pStyle = doc.paragraphStyleAt(pIdx)
+        if (line.isBlank() && pStyle.blockType != RichBlockType.DIVIDER) continue
+        if (appendedLines >= 6) break
+        if (appendedLines > 0) append('\n')
+
+        val prefix = when (pStyle.blockType) {
+            RichBlockType.BULLET -> "• "
+            RichBlockType.CHECK_ON -> "☑ "
+            RichBlockType.CHECK_OFF -> "☐ "
+            RichBlockType.QUOTE -> "│ "
+            RichBlockType.NUMBERED -> "• "
+            RichBlockType.DIVIDER -> "────────"
+            else -> ""
+        }
+        val outLineStart = length
+        if (prefix.isNotEmpty()) append(prefix)
+        val contentStart = length
+        if (pStyle.blockType != RichBlockType.DIVIDER) {
+            append(line)
+            for (span in doc.spans) {
+                if (span.end <= lineStart || span.start >= lineEnd) continue
+                val s = contentStart + (span.start - lineStart).coerceIn(0, line.length)
+                val e = contentStart + (span.end - lineStart).coerceIn(0, line.length)
+                if (e <= s) continue
+                val decorations = buildList {
+                    if (span.underline) add(TextDecoration.Underline)
+                    if (span.strikethrough) add(TextDecoration.LineThrough)
+                }
+                addStyle(
+                    SpanStyle(
+                        fontWeight = if (span.bold) FontWeight.Bold else null,
+                        fontStyle = if (span.italic) FontStyle.Italic else null,
+                        textDecoration = if (decorations.isEmpty()) null else TextDecoration.combine(decorations),
+                        color = textColors.getOrNull(span.textColor)?.takeIf { it != Color.Unspecified } ?: Color.Unspecified,
+                        background = if (span.highlightColor > 0) highlightColors.getOrNull(span.highlightColor) ?: Color.Unspecified else Color.Unspecified,
+                        fontFamily = if (span.code) AppFonts.JetBrainsMono else null,
+                    ),
+                    s,
+                    e,
+                )
+            }
+            if (pStyle.blockType.isHeading) {
+                addStyle(SpanStyle(fontWeight = FontWeight.Bold), outLineStart, length)
+            } else if (pStyle.blockType == RichBlockType.QUOTE) {
+                addStyle(SpanStyle(fontStyle = FontStyle.Italic, color = quoteColor), outLineStart, length)
+            } else if (pStyle.blockType == RichBlockType.CHECK_ON) {
+                addStyle(SpanStyle(textDecoration = TextDecoration.LineThrough, color = quoteColor), contentStart, length)
+            }
+        }
+        appendedLines++
+    }
+}
+
+@Composable
+private fun PillBadge(
+    text: String,
+    containerColor: Color,
+    contentColor: Color,
+    icon: (@Composable () -> Unit)? = null,
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .background(containerColor)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                icon()
+                Spacer(Modifier.width(4.dp))
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }

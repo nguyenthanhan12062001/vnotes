@@ -6,13 +6,12 @@ import androidx.work.ListenableWorker
 import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.an.notes.core.common.settings.RepeatMode
+import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
 /**
- * Lên lịch nhắc hẹn bằng WorkManager.
- *
- * [workerClass] do module app truyền vào để module data không phải phụ thuộc
- * ngược lên app (worker cần mở MainActivity và cần resource của app).
+ * Lên lịch nhắc hẹn bằng WorkManager (hỗ trợ lặp lại: Hằng ngày / Hằng tuần / Hằng tháng).
  */
 class ReminderScheduler(
     context: Context,
@@ -23,7 +22,12 @@ class ReminderScheduler(
 
     private val workManager: WorkManager get() = WorkManager.getInstance(appContext)
 
-    fun schedule(noteId: Long, title: String, triggerAtMillis: Long) {
+    fun schedule(
+        noteId: Long,
+        title: String,
+        triggerAtMillis: Long,
+        repeatMode: RepeatMode = RepeatMode.NONE,
+    ) {
         if (noteId <= 0L) return
         val delay = (triggerAtMillis - System.currentTimeMillis()).coerceAtLeast(0L)
         val request = OneTimeWorkRequest.Builder(workerClass)
@@ -32,7 +36,8 @@ class ReminderScheduler(
                 workDataOf(
                     KEY_NOTE_ID to noteId,
                     KEY_TITLE to title.take(80),
-                )
+                    KEY_REPEAT to repeatMode.name,
+                ),
             )
             .addTag(TAG)
             .build()
@@ -50,6 +55,20 @@ class ReminderScheduler(
     companion object {
         const val KEY_NOTE_ID = "note_id"
         const val KEY_TITLE = "note_title"
+        const val KEY_REPEAT = "note_repeat"
         private const val TAG = "note-reminder"
+
+        /** Tính mốc thời gian nhắc tiếp theo dựa trên chu kỳ lặp. */
+        fun nextTriggerMillis(fromMillis: Long, repeatMode: RepeatMode): Long? {
+            if (repeatMode == RepeatMode.NONE) return null
+            val cal = Calendar.getInstance().apply { timeInMillis = fromMillis }
+            when (repeatMode) {
+                RepeatMode.DAILY -> cal.add(Calendar.DAY_OF_YEAR, 1)
+                RepeatMode.WEEKLY -> cal.add(Calendar.WEEK_OF_YEAR, 1)
+                RepeatMode.MONTHLY -> cal.add(Calendar.MONTH, 1)
+                RepeatMode.NONE -> return null
+            }
+            return cal.timeInMillis
+        }
     }
 }

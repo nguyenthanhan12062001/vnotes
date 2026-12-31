@@ -1,40 +1,57 @@
 package com.an.notes.feature.notes
 
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items as staggeredItems
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,22 +60,44 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material.icons.filled.Bookmarks
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
+import com.an.notes.core.common.settings.AppStyle
+import com.an.notes.core.common.settings.NotesViewMode
+import com.an.notes.core.data.db.NoteTemplateEntity
 import com.an.notes.core.data.db.NoteWithTags
 import com.an.notes.core.ui.R as CoreR
+import com.an.notes.core.ui.theme.LocalAppStyle
+import com.an.notes.core.ui.theme.LocalPaperPattern
+import com.an.notes.core.ui.theme.notebookPaper
 
 /**
- * Màn hình danh sách ghi chú.
- *
- * Screen chỉ nhận state + callback (không tự tạo ViewModel) để module feature
- * không phụ thuộc vào navigation của app và dễ test/preview.
+ * Màn hình chính phong cách **Google Keep**:
+ * - Thanh tìm kiếm dạng viên thuốc nổi tích hợp logo VNotes, chuyển Lưới/Danh sách, Cài đặt.
+ * - Phân tách rõ nhóm Đã ghim (PINNED) & Khác (OTHERS).
+ * - Lưới so le 2 cột (Staggered Grid) hoặc danh sách 1 cột.
+ * - Thanh thao tác nhanh phía dưới (tạo Checklist / Ghi chú định dạng / Nút + nổi).
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotesScreen(
     state: NotesUiState,
     tags: List<String>,
+    viewMode: NotesViewMode,
+    onToggleViewMode: () -> Unit,
     onQuery: (String) -> Unit,
     onFilter: (NoteFilter) -> Unit,
     onSort: (SortMode) -> Unit,
@@ -66,59 +105,147 @@ fun NotesScreen(
     onFavoritesOnly: (Boolean) -> Unit,
     onOpen: (Long) -> Unit,
     onNew: () -> Unit,
+    onNewChecklist: () -> Unit,
     onAction: (NoteAction, NoteWithTags) -> Unit,
+    onPickColor: (Long, Int) -> Unit,
     onEmptyTrash: () -> Unit,
     onSettings: () -> Unit,
+    notebooks: List<String> = emptyList(),
+    templates: List<NoteTemplateEntity> = emptyList(),
+    onNotebookFilter: (String?) -> Unit = {},
+    onRemindersOnly: (Boolean) -> Unit = {},
+    onLockedOnly: (Boolean) -> Unit = {},
+    onColorFilter: (Int?) -> Unit = {},
+    onToggleSelect: (Long) -> Unit = {},
+    onSelectAll: () -> Unit = {},
+    onClearSelect: () -> Unit = {},
+    onMoveNotebook: (Long, String) -> Unit = { _, _ -> },
+    onBatchPin: () -> Unit = {},
+    onBatchColor: (Int) -> Unit = {},
+    onBatchNotebook: (String) -> Unit = {},
+    onBatchArchive: () -> Unit = {},
+    onBatchTrash: () -> Unit = {},
+    onBatchRestore: () -> Unit = {},
+    onBatchDeleteForever: () -> Unit = {},
+    onNewFromTemplate: (Long) -> Unit = {},
+    onDeleteTemplate: (Long) -> Unit = {},
 ) {
     var sheetNote by remember { mutableStateOf<NoteWithTags?>(null) }
+    var notebookTargetId by remember { mutableStateOf<Long?>(null) }
+    var showBatchNotebookDialog by remember { mutableStateOf(false) }
+    var showBatchColorSheet by remember { mutableStateOf(false) }
+    var showColorFilters by remember { mutableStateOf(false) }
+    var showTemplatesSheet by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val appStyle = LocalAppStyle.current
+    val paperPattern = LocalPaperPattern.current
+    val isNotebookMode = appStyle == AppStyle.NOTEBOOK
+    val darkTheme = isSystemInDarkTheme()
+
+    val pinnedNotes = remember(state.notes) { state.notes.filter { it.note.pinned } }
+    val otherNotes = remember(state.notes) { state.notes.filterNot { it.note.pinned } }
+    val showSections = pinnedNotes.isNotEmpty() && otherNotes.isNotEmpty() && state.filter != NoteFilter.TRASH
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(CoreR.string.app_name)) },
-                actions = {
-                    if (state.filter == NoteFilter.TRASH && state.notes.isNotEmpty()) {
-                        IconButton(onClick = onEmptyTrash) {
-                            Icon(
-                                Icons.Default.DeleteForever,
-                                contentDescription = stringResource(R.string.notes_cd_empty_trash),
-                            )
-                        }
-                    }
-                    IconButton(onClick = onSettings) {
-                        Icon(
-                            Icons.Default.Settings,
-                            contentDescription = stringResource(CoreR.string.action_settings),
-                        )
-                    }
-                },
+        contentWindowInsets = WindowInsets.safeDrawing,
+        containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = {
+            KeepBottomBar(
+                onNewChecklist = onNewChecklist,
+                onNewRichNote = onNew,
+                onOpenTemplates = { showTemplatesSheet = true },
+                onEmptyTrash = if (state.filter == NoteFilter.TRASH && state.notes.isNotEmpty()) onEmptyTrash else null,
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
+            FloatingActionButton(
                 onClick = onNew,
-                icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                text = { Text(stringResource(R.string.notes_new)) },
-            )
+                shape = RoundedCornerShape(if (isNotebookMode) 14.dp else 18.dp),
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp),
+                modifier = Modifier.testTag("new_note_fab"),
+            ) {
+                Icon(
+                    Icons.Default.Add,
+                    contentDescription = stringResource(R.string.notes_new),
+                    modifier = Modifier.size(28.dp),
+                )
+            }
         },
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
+                .padding(padding)
+                .then(
+                    if (isNotebookMode) {
+                        Modifier.notebookPaper(
+                            pattern = paperPattern,
+                            darkTheme = darkTheme,
+                            showMarginLine = false,
+                            showBindingHoles = false,
+                            lineSpacingDp = 32.dp,
+                        )
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
-            SearchField(query = state.query, onQuery = onQuery)
+            if (state.isSelectionMode) {
+                MultiSelectTopBar(
+                    selectedCount = state.selectedIds.size,
+                    isTrash = state.filter == NoteFilter.TRASH,
+                    onClose = onClearSelect,
+                    onSelectAll = onSelectAll,
+                    onPin = onBatchPin,
+                    onColor = { showBatchColorSheet = true },
+                    onMoveNotebook = { showBatchNotebookDialog = true },
+                    onArchive = onBatchArchive,
+                    onTrash = onBatchTrash,
+                    onRestore = onBatchRestore,
+                    onDeleteForever = onBatchDeleteForever,
+                )
+            } else {
+                KeepSearchBar(
+                    query = state.query,
+                    viewMode = viewMode,
+                    onQuery = onQuery,
+                    onToggleViewMode = onToggleViewMode,
+                    onSettings = onSettings,
+                )
+            }
 
             NotesFilterRow(
                 filter = state.filter,
                 trashCount = state.trashCount,
                 favoritesOnly = state.favoritesOnly,
+                remindersOnly = state.remindersOnly,
+                lockedOnly = state.lockedOnly,
+                colorFilterActive = state.colorFilter != null || showColorFilters,
                 sort = state.sort,
                 onFilter = onFilter,
                 onFavoritesOnly = onFavoritesOnly,
+                onRemindersOnly = onRemindersOnly,
+                onLockedOnly = onLockedOnly,
+                onToggleColorFilters = { showColorFilters = !showColorFilters },
                 onSort = onSort,
             )
+
+            if (showColorFilters || state.colorFilter != null) {
+                ColorFilterRow(
+                    selectedColor = state.colorFilter,
+                    onSelect = onColorFilter,
+                )
+            }
+
+            if (notebooks.isNotEmpty()) {
+                NotebookFilterRow(
+                    notebooks = notebooks,
+                    selectedNotebook = state.selectedNotebook,
+                    onNotebookFilter = onNotebookFilter,
+                )
+            }
 
             if (tags.isNotEmpty()) {
                 TagFilterRow(
@@ -130,18 +257,114 @@ fun NotesScreen(
 
             if (state.notes.isEmpty()) {
                 EmptyState(filter = state.filter, hasQuery = state.query.isNotBlank())
+            } else if (viewMode == NotesViewMode.GRID) {
+                LazyVerticalStaggeredGrid(
+                    columns = StaggeredGridCells.Fixed(2),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalItemSpacing = 10.dp,
+                ) {
+                    if (showSections) {
+                        item(span = StaggeredGridItemSpan.FullLine) {
+                            SectionLabel(stringResource(R.string.notes_section_pinned))
+                        }
+                        staggeredItems(items = pinnedNotes, key = { it.note.id }) { row ->
+                            NoteCard(
+                                row = row,
+                                isSelected = row.note.id in state.selectedIds,
+                                onClick = {
+                                    if (state.isSelectionMode) onToggleSelect(row.note.id) else onOpen(row.note.id)
+                                },
+                                onLongClick = {
+                                    if (state.isSelectionMode) onToggleSelect(row.note.id) else sheetNote = row
+                                },
+                            )
+                        }
+                        item(span = StaggeredGridItemSpan.FullLine) {
+                            SectionLabel(
+                                stringResource(R.string.notes_section_others),
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        }
+                        staggeredItems(items = otherNotes, key = { it.note.id }) { row ->
+                            NoteCard(
+                                row = row,
+                                isSelected = row.note.id in state.selectedIds,
+                                onClick = {
+                                    if (state.isSelectionMode) onToggleSelect(row.note.id) else onOpen(row.note.id)
+                                },
+                                onLongClick = {
+                                    if (state.isSelectionMode) onToggleSelect(row.note.id) else sheetNote = row
+                                },
+                            )
+                        }
+                    } else {
+                        staggeredItems(items = state.notes, key = { it.note.id }) { row ->
+                            NoteCard(
+                                row = row,
+                                isSelected = row.note.id in state.selectedIds,
+                                onClick = {
+                                    if (state.isSelectionMode) onToggleSelect(row.note.id) else onOpen(row.note.id)
+                                },
+                                onLongClick = {
+                                    if (state.isSelectionMode) onToggleSelect(row.note.id) else sheetNote = row
+                                },
+                            )
+                        }
+                    }
+                }
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(items = state.notes, key = { it.note.id }) { row ->
-                        NoteCard(
-                            row = row,
-                            onClick = { onOpen(row.note.id) },
-                            onLongClick = { sheetNote = row },
-                        )
+                    if (showSections) {
+                        item { SectionLabel(stringResource(R.string.notes_section_pinned)) }
+                        items(items = pinnedNotes, key = { it.note.id }) { row ->
+                            NoteCard(
+                                row = row,
+                                isSelected = row.note.id in state.selectedIds,
+                                onClick = {
+                                    if (state.isSelectionMode) onToggleSelect(row.note.id) else onOpen(row.note.id)
+                                },
+                                onLongClick = {
+                                    if (state.isSelectionMode) onToggleSelect(row.note.id) else sheetNote = row
+                                },
+                            )
+                        }
+                        item {
+                            SectionLabel(
+                                stringResource(R.string.notes_section_others),
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        }
+                        items(items = otherNotes, key = { it.note.id }) { row ->
+                            NoteCard(
+                                row = row,
+                                isSelected = row.note.id in state.selectedIds,
+                                onClick = {
+                                    if (state.isSelectionMode) onToggleSelect(row.note.id) else onOpen(row.note.id)
+                                },
+                                onLongClick = {
+                                    if (state.isSelectionMode) onToggleSelect(row.note.id) else sheetNote = row
+                                },
+                            )
+                        }
+                    } else {
+                        items(items = state.notes, key = { it.note.id }) { row ->
+                            NoteCard(
+                                row = row,
+                                isSelected = row.note.id in state.selectedIds,
+                                onClick = {
+                                    if (state.isSelectionMode) onToggleSelect(row.note.id) else onOpen(row.note.id)
+                                },
+                                onLongClick = {
+                                    if (state.isSelectionMode) onToggleSelect(row.note.id) else sheetNote = row
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -153,6 +376,7 @@ fun NotesScreen(
         ModalBottomSheet(
             onDismissRequest = { sheetNote = null },
             sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             SheetActions(
                 row = target,
@@ -161,53 +385,381 @@ fun NotesScreen(
                     onAction(action, target)
                     sheetNote = null
                 },
+                onPickColor = { color ->
+                    onPickColor(target.note.id, color)
+                    sheetNote = target.copy(note = target.note.copy(color = color))
+                },
+                onMoveNotebook = {
+                    notebookTargetId = target.note.id
+                    sheetNote = null
+                },
+                onStartSelect = {
+                    onToggleSelect(target.note.id)
+                    sheetNote = null
+                },
+            )
+        }
+    }
+
+    val singleNotebookId = notebookTargetId
+    if (singleNotebookId != null) {
+        MoveToNotebookDialog(
+            notebooks = notebooks,
+            onDismiss = { notebookTargetId = null },
+            onSelect = { nb ->
+                onMoveNotebook(singleNotebookId, nb)
+                notebookTargetId = null
+            },
+        )
+    }
+
+    if (showBatchNotebookDialog) {
+        MoveToNotebookDialog(
+            notebooks = notebooks,
+            onDismiss = { showBatchNotebookDialog = false },
+            onSelect = { nb ->
+                onBatchNotebook(nb)
+                showBatchNotebookDialog = false
+            },
+        )
+    }
+
+    if (showBatchColorSheet) {
+        BatchColorSheet(
+            onDismiss = { showBatchColorSheet = false },
+            onPick = { color ->
+                onBatchColor(color)
+                showBatchColorSheet = false
+            },
+        )
+    }
+
+    if (showTemplatesSheet) {
+        TemplatesPickerSheet(
+            templates = templates,
+            onDismiss = { showTemplatesSheet = false },
+            onPickTemplate = { tplId ->
+                showTemplatesSheet = false
+                onNewFromTemplate(tplId)
+            },
+            onDeleteTemplate = onDeleteTemplate,
+        )
+    }
+}
+
+@Composable
+private fun KeepSearchBar(
+    query: String,
+    viewMode: NotesViewMode,
+    onQuery: (String) -> Unit,
+    onToggleViewMode: () -> Unit,
+    onSettings: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        tonalElevation = 2.dp,
+        shadowElevation = 2.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .padding(start = 10.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Image(
+                painter = painterResource(CoreR.drawable.img_vnotes_logo),
+                contentDescription = stringResource(CoreR.string.app_name),
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(9.dp)),
+                contentScale = ContentScale.Crop,
+            )
+            Spacer(Modifier.width(10.dp))
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (query.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.notes_search_hint),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQuery,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                        color = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("search_input"),
+                )
+            }
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { onQuery("") }) {
+                    Icon(
+                        Icons.Default.Close,
+                        contentDescription = stringResource(R.string.notes_search_clear),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            IconButton(
+                onClick = onToggleViewMode,
+                modifier = Modifier.testTag("toggle_view_mode_button"),
+            ) {
+                Icon(
+                    imageVector = if (viewMode == NotesViewMode.GRID) {
+                        Icons.AutoMirrored.Filled.ViewList
+                    } else {
+                        Icons.Default.GridView
+                    },
+                    contentDescription = stringResource(R.string.notes_cd_toggle_layout),
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            IconButton(
+                onClick = onSettings,
+                modifier = Modifier.testTag("settings_button"),
+            ) {
+                Icon(
+                    Icons.Default.Settings,
+                    contentDescription = stringResource(CoreR.string.action_settings),
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text.uppercase(),
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(start = 6.dp, bottom = 2.dp),
+    )
+}
+
+@Composable
+private fun KeepBottomBar(
+    onNewChecklist: () -> Unit,
+    onNewRichNote: () -> Unit,
+    onOpenTemplates: () -> Unit,
+    onEmptyTrash: (() -> Unit)?,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(
+                onClick = onNewChecklist,
+                modifier = Modifier.testTag("quick_checklist_button"),
+            ) {
+                Icon(
+                    Icons.Default.CheckBox,
+                    contentDescription = stringResource(R.string.notes_new_checklist),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(
+                onClick = onNewRichNote,
+                modifier = Modifier.testTag("quick_rich_note_button"),
+            ) {
+                Icon(
+                    Icons.Default.TextFields,
+                    contentDescription = stringResource(R.string.notes_new_formatted),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(
+                onClick = onOpenTemplates,
+                modifier = Modifier.testTag("open_templates_button"),
+            ) {
+                Icon(
+                    Icons.Default.Bookmarks,
+                    contentDescription = stringResource(R.string.notes_templates_title),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (onEmptyTrash != null) {
+                IconButton(
+                    onClick = onEmptyTrash,
+                    modifier = Modifier.testTag("empty_trash_button"),
+                ) {
+                    Icon(
+                        Icons.Default.DeleteForever,
+                        contentDescription = stringResource(R.string.notes_cd_empty_trash),
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = stringResource(CoreR.string.app_name),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                modifier = Modifier.padding(end = 16.dp),
             )
         }
     }
 }
 
 @Composable
-private fun SearchField(query: String, onQuery: (String) -> Unit) {
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQuery,
+private fun NotesFilterRow(
+    filter: NoteFilter,
+    trashCount: Int,
+    favoritesOnly: Boolean,
+    remindersOnly: Boolean,
+    lockedOnly: Boolean,
+    colorFilterActive: Boolean,
+    sort: SortMode,
+    onFilter: (NoteFilter) -> Unit,
+    onFavoritesOnly: (Boolean) -> Unit,
+    onRemindersOnly: (Boolean) -> Unit,
+    onLockedOnly: (Boolean) -> Unit,
+    onToggleColorFilters: () -> Unit,
+    onSort: (SortMode) -> Unit,
+) {
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        placeholder = { Text(stringResource(R.string.notes_search_hint)) },
-        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-        trailingIcon = {
-            if (query.isNotEmpty()) {
-                IconButton(onClick = { onQuery("") }) {
-                    Icon(
-                        Icons.Default.Close,
-                        contentDescription = stringResource(R.string.notes_search_clear),
-                    )
-                }
-            }
-        },
-        singleLine = true,
-        shape = RoundedCornerShape(28.dp),
-    )
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FilterChip(
+            selected = filter == NoteFilter.ACTIVE,
+            onClick = { onFilter(NoteFilter.ACTIVE) },
+            shape = RoundedCornerShape(999.dp),
+            label = { Text(stringResource(R.string.notes_filter_active)) },
+        )
+        FilterChip(
+            selected = favoritesOnly,
+            onClick = { onFavoritesOnly(!favoritesOnly) },
+            shape = RoundedCornerShape(999.dp),
+            label = { Text(stringResource(R.string.notes_filter_favorites)) },
+            leadingIcon = {
+                Icon(Icons.Default.Star, contentDescription = null, modifier = Modifier.size(16.dp))
+            },
+        )
+        FilterChip(
+            selected = remindersOnly,
+            onClick = { onRemindersOnly(!remindersOnly) },
+            shape = RoundedCornerShape(999.dp),
+            label = { Text(stringResource(R.string.notes_filter_reminders)) },
+            leadingIcon = {
+                Icon(Icons.Default.Notifications, contentDescription = null, modifier = Modifier.size(16.dp))
+            },
+        )
+        FilterChip(
+            selected = lockedOnly,
+            onClick = { onLockedOnly(!lockedOnly) },
+            shape = RoundedCornerShape(999.dp),
+            label = { Text(stringResource(R.string.notes_filter_locked)) },
+            leadingIcon = {
+                Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
+            },
+        )
+        FilterChip(
+            selected = colorFilterActive,
+            onClick = onToggleColorFilters,
+            shape = RoundedCornerShape(999.dp),
+            label = { Text(stringResource(R.string.notes_filter_color)) },
+            leadingIcon = {
+                Icon(Icons.Default.Palette, contentDescription = null, modifier = Modifier.size(16.dp))
+            },
+        )
+        FilterChip(
+            selected = filter == NoteFilter.ARCHIVED,
+            onClick = { onFilter(NoteFilter.ARCHIVED) },
+            shape = RoundedCornerShape(999.dp),
+            label = { Text(stringResource(R.string.notes_filter_archived)) },
+        )
+        FilterChip(
+            selected = filter == NoteFilter.TRASH,
+            onClick = { onFilter(NoteFilter.TRASH) },
+            shape = RoundedCornerShape(999.dp),
+            label = { Text(stringResource(R.string.notes_filter_trash, trashCount)) },
+        )
+        SortMenu(current = sort, onSelect = onSort)
+    }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NotebookFilterRow(
+    notebooks: List<String>,
+    selectedNotebook: String?,
+    onNotebookFilter: (String?) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        notebooks.forEach { nb ->
+            val selected = selectedNotebook == nb
+            FilterChip(
+                selected = selected,
+                onClick = { onNotebookFilter(if (selected) null else nb) },
+                shape = RoundedCornerShape(999.dp),
+                leadingIcon = {
+                    Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(15.dp))
+                },
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ),
+                label = { Text(nb) },
+            )
+        }
+    }
+}
+
 @Composable
 private fun TagFilterRow(
     tags: List<String>,
     selectedTag: String?,
     onTagFilter: (String?) -> Unit,
 ) {
-    FlowRow(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         tags.forEach { tag ->
+            val selected = selectedTag == tag
             FilterChip(
-                selected = selectedTag == tag,
-                onClick = { onTagFilter(if (selectedTag == tag) null else tag) },
+                selected = selected,
+                onClick = { onTagFilter(if (selected) null else tag) },
+                shape = RoundedCornerShape(999.dp),
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ),
                 label = { Text("#$tag") },
             )
         }
@@ -216,12 +768,27 @@ private fun TagFilterRow(
 
 @Composable
 private fun EmptyState(filter: NoteFilter, hasQuery: Boolean) {
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(32.dp),
-        contentAlignment = Alignment.Center,
+            .padding(horizontal = 36.dp, vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
+        Surface(
+            modifier = Modifier.size(180.dp),
+            shape = RoundedCornerShape(32.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        ) {
+            Image(
+                painter = painterResource(CoreR.drawable.img_empty_notes),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+            )
+        }
+        Spacer(Modifier.height(20.dp))
         Text(
             text = when {
                 hasQuery -> stringResource(R.string.notes_empty_search)
@@ -229,54 +796,16 @@ private fun EmptyState(filter: NoteFilter, hasQuery: Boolean) {
                 filter == NoteFilter.ARCHIVED -> stringResource(R.string.notes_empty_archived)
                 else -> stringResource(R.string.notes_empty_all)
             },
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = stringResource(R.string.notes_empty_subtitle),
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-    }
-}
-
-/** Hàng chip lọc + menu sắp xếp; cuộn ngang nên không tràn trên màn hình nhỏ. */
-@Composable
-private fun NotesFilterRow(
-    filter: NoteFilter,
-    trashCount: Int,
-    favoritesOnly: Boolean,
-    sort: SortMode,
-    onFilter: (NoteFilter) -> Unit,
-    onFavoritesOnly: (Boolean) -> Unit,
-    onSort: (SortMode) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        FilterChip(
-            selected = filter == NoteFilter.ACTIVE,
-            onClick = { onFilter(NoteFilter.ACTIVE) },
-            label = { Text(stringResource(R.string.notes_filter_active)) },
-        )
-        FilterChip(
-            selected = filter == NoteFilter.ARCHIVED,
-            onClick = { onFilter(NoteFilter.ARCHIVED) },
-            label = { Text(stringResource(R.string.notes_filter_archived)) },
-        )
-        FilterChip(
-            selected = filter == NoteFilter.TRASH,
-            onClick = { onFilter(NoteFilter.TRASH) },
-            label = { Text(stringResource(R.string.notes_filter_trash, trashCount)) },
-        )
-        FilterChip(
-            selected = favoritesOnly,
-            onClick = { onFavoritesOnly(!favoritesOnly) },
-            label = { Text(stringResource(R.string.notes_filter_favorites)) },
-            leadingIcon = {
-                Icon(Icons.Default.Star, contentDescription = null, modifier = Modifier.size(18.dp))
-            },
-        )
-        SortMenu(current = sort, onSelect = onSort)
     }
 }

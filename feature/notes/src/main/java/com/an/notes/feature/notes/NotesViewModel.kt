@@ -3,6 +3,7 @@ package com.an.notes.feature.notes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.an.notes.core.common.text.SearchKey
+import com.an.notes.core.data.db.NoteTemplateEntity
 import com.an.notes.core.data.db.NoteWithTags
 import com.an.notes.core.data.repository.NotesRepository
 import com.an.notes.core.data.reminder.ReminderScheduler
@@ -26,16 +27,23 @@ data class NotesUiState(
     val filter: NoteFilter = NoteFilter.ACTIVE,
     val sort: SortMode = SortMode.UPDATED_DESC,
     val selectedTag: String? = null,
+    val selectedNotebook: String? = null,
     val favoritesOnly: Boolean = false,
+    val remindersOnly: Boolean = false,
+    val lockedOnly: Boolean = false,
+    val colorFilter: Int? = null,
+    val selectedIds: Set<Long> = emptySet(),
     val trashCount: Int = 0,
-)
+) {
+    val isSelectionMode: Boolean get() = selectedIds.isNotEmpty()
+}
 
 class NotesViewModel(
     private val repository: NotesRepository,
     private val reminders: ReminderScheduler,
 ) : ViewModel() {
 
-    private data class Filters(
+    private data class CoreFilters(
         val query: String,
         val filter: NoteFilter,
         val sort: SortMode,
@@ -43,22 +51,55 @@ class NotesViewModel(
         val favoritesOnly: Boolean,
     )
 
+    private data class ExtraFilters(
+        val notebook: String?,
+        val remindersOnly: Boolean,
+        val lockedOnly: Boolean,
+        val colorFilter: Int?,
+        val selectedIds: Set<Long>,
+    )
+
     private val query = MutableStateFlow("")
     private val filter = MutableStateFlow(NoteFilter.ACTIVE)
     private val sort = MutableStateFlow(SortMode.UPDATED_DESC)
     private val selectedTag = MutableStateFlow<String?>(null)
     private val favoritesOnly = MutableStateFlow(false)
+    private val selectedNotebook = MutableStateFlow<String?>(null)
+    private val remindersOnly = MutableStateFlow(false)
+    private val lockedOnly = MutableStateFlow(false)
+    private val colorFilter = MutableStateFlow<Int?>(null)
+    private val selectedIds = MutableStateFlow<Set<Long>>(emptySet())
 
-    private val filters = combine(query, filter, sort, selectedTag, favoritesOnly) { q, f, s, t, fav ->
-        Filters(q, f, s, t, fav)
+    private val coreFilters = combine(query, filter, sort, selectedTag, favoritesOnly) { q, f, s, t, fav ->
+        CoreFilters(q, f, s, t, fav)
+    }
+
+    private val extraFilters = combine(
+        selectedNotebook,
+        remindersOnly,
+        lockedOnly,
+        colorFilter,
+        selectedIds,
+    ) { nb, rem, lck, col, sel ->
+        ExtraFilters(nb, rem, lck, col, sel)
     }
 
     val tags: StateFlow<List<String>> = repository.observeTags()
         .map { list -> list.map { it.name } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val state: StateFlow<NotesUiState> = combine(repository.observeAll(), filters) { notes, f ->
-        buildState(notes, f)
+    val notebooks: StateFlow<List<String>> = repository.observeNotebooks()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val templates: StateFlow<List<NoteTemplateEntity>> = repository.observeTemplates()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val state: StateFlow<NotesUiState> = combine(
+        repository.observeAll(),
+        coreFilters,
+        extraFilters,
+    ) { notes, core, extra ->
+        buildState(notes, core, extra)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NotesUiState())
 
     fun setQuery(value: String) {
@@ -67,6 +108,7 @@ class NotesViewModel(
 
     fun setFilter(value: NoteFilter) {
         filter.value = value
+        selectedIds.value = emptySet()
     }
 
     fun setSort(value: SortMode) {
@@ -77,8 +119,37 @@ class NotesViewModel(
         selectedTag.value = value
     }
 
+    fun setNotebookFilter(value: String?) {
+        selectedNotebook.value = value
+    }
+
     fun setFavoritesOnly(value: Boolean) {
         favoritesOnly.value = value
+    }
+
+    fun setRemindersOnly(value: Boolean) {
+        remindersOnly.value = value
+    }
+
+    fun setLockedOnly(value: Boolean) {
+        lockedOnly.value = value
+    }
+
+    fun setColorFilter(value: Int?) {
+        colorFilter.value = value
+    }
+
+    fun toggleSelection(noteId: Long) {
+        val current = selectedIds.value
+        selectedIds.value = if (noteId in current) current - noteId else current + noteId
+    }
+
+    fun selectAllVisible() {
+        selectedIds.value = state.value.notes.map { it.note.id }.toSet()
+    }
+
+    fun clearSelection() {
+        selectedIds.value = emptySet()
     }
 
     fun onAction(action: NoteAction, row: NoteWithTags) {
@@ -106,10 +177,81 @@ class NotesViewModel(
         viewModelScope.launch { repository.emptyTrash() }
     }
 
-    private fun buildState(all: List<NoteWithTags>, f: Filters): NotesUiState {
-        // Tìm kiếm không dấu: chuẩn hoá truy vấn về cùng dạng với cột searchKey.
+    fun setColor(noteId: Long, color: Int) {
+        viewModelScope.launch { repository.setColor(noteId, color) }
+    }
+
+    fun setNotebook(noteId: Long, notebook: String) {
+        viewModelScope.launch { repository.setNotebook(noteId, notebook) }
+    }
+
+    fun batchPin(pinned: Boolean) {
+        val ids = selectedIds.value
+        if (ids.isEmpty()) return
+        selectedIds.value = emptySet()
+        viewModelScope.launch { repository.batchSetPinned(ids, pinned) }
+    }
+
+    fun batchColor(color: Int) {
+        val ids = selectedIds.value
+        if (ids.isEmpty()) return
+        selectedIds.value = emptySet()
+        viewModelScope.launch { repository.batchSetColor(ids, color) }
+    }
+
+    fun batchNotebook(notebook: String) {
+        val ids = selectedIds.value
+        if (ids.isEmpty()) return
+        selectedIds.value = emptySet()
+        viewModelScope.launch { repository.batchSetNotebook(ids, notebook) }
+    }
+
+    fun batchArchive(archived: Boolean) {
+        val ids = selectedIds.value
+        if (ids.isEmpty()) return
+        selectedIds.value = emptySet()
+        viewModelScope.launch { repository.batchSetArchived(ids, archived) }
+    }
+
+    fun batchTrash() {
+        val ids = selectedIds.value
+        if (ids.isEmpty()) return
+        selectedIds.value = emptySet()
+        viewModelScope.launch {
+            ids.forEach { reminders.cancel(it) }
+            repository.batchMoveToTrash(ids)
+        }
+    }
+
+    fun batchRestore() {
+        val ids = selectedIds.value
+        if (ids.isEmpty()) return
+        selectedIds.value = emptySet()
+        viewModelScope.launch { repository.batchRestore(ids) }
+    }
+
+    fun batchDeleteForever() {
+        val ids = selectedIds.value
+        if (ids.isEmpty()) return
+        selectedIds.value = emptySet()
+        viewModelScope.launch {
+            ids.forEach { reminders.cancel(it) }
+            repository.batchDeleteForever(ids)
+        }
+    }
+
+    fun deleteTemplate(id: Long) {
+        viewModelScope.launch { repository.deleteTemplate(id) }
+    }
+
+    private fun buildState(
+        all: List<NoteWithTags>,
+        f: CoreFilters,
+        e: ExtraFilters,
+    ): NotesUiState {
         val needle = SearchKey.normalize(f.query)
         val trashCount = all.count { it.note.trashed }
+        val validIds = all.map { it.note.id }.toSet()
 
         val visible = all.asSequence()
             .filter { row ->
@@ -120,12 +262,14 @@ class NotesViewModel(
                 }
             }
             .filter { !f.favoritesOnly || it.note.favorite }
+            .filter { !e.remindersOnly || it.note.reminderAt != null }
+            .filter { !e.lockedOnly || it.note.locked }
+            .filter { e.colorFilter == null || it.note.color == e.colorFilter }
+            .filter { row -> e.notebook == null || row.note.notebook == e.notebook }
             .filter { row -> f.tag == null || row.tags.any { it.name == f.tag } }
             .filter { row ->
                 if (needle.isEmpty()) return@filter true
                 val note = row.note
-                // Dùng searchKey đã lưu; nếu trống (ví dụ bản ghi rất cũ) thì tính
-                // lại tại chỗ để không bỏ sót ghi chú.
                 val key = note.searchKey.ifEmpty {
                     SearchKey.forNote(note.title, note.body, note.locked)
                 }
@@ -140,7 +284,12 @@ class NotesViewModel(
             filter = f.filter,
             sort = f.sort,
             selectedTag = f.tag,
+            selectedNotebook = e.notebook,
             favoritesOnly = f.favoritesOnly,
+            remindersOnly = e.remindersOnly,
+            lockedOnly = e.lockedOnly,
+            colorFilter = e.colorFilter,
+            selectedIds = e.selectedIds.intersect(validIds),
             trashCount = trashCount,
         )
     }

@@ -10,8 +10,17 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
-# WorkManager khởi tạo Worker bằng reflection qua tên lớp.
+-keepclassmembers class com.an.notes.core.common.rich.** {
+    *** Companion;
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-keepclasseswithmembers class com.an.notes.core.common.rich.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+
+# WorkManager & AppWidget khởi tạo bằng reflection qua tên lớp.
 -keep class com.an.notes.reminder.ReminderWorker { <init>(...); }
+-keep class com.an.notes.widget.VNotesWidgetProvider { <init>(); }
 
 # Room generated implementations.
 -keep class * extends androidx.room.RoomDatabase { <init>(); }

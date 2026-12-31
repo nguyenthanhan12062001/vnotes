@@ -10,6 +10,36 @@ enum class ThemeMode {
     }
 }
 
+/** Phong cách thiết kế tổng thể của app: Hiện đại (Google Keep) hoặc Sổ tay giấy thật. */
+enum class AppStyle {
+    MODERN, NOTEBOOK;
+
+    companion object {
+        fun fromName(raw: String?): AppStyle =
+            entries.firstOrNull { it.name == raw } ?: MODERN
+    }
+}
+
+/** Họa tiết giấy khi dùng phong cách Cuốn sổ tay thật. */
+enum class PaperPattern {
+    RULED, GRID, DOTTED, BLANK;
+
+    companion object {
+        fun fromName(raw: String?): PaperPattern =
+            entries.firstOrNull { it.name == raw } ?: RULED
+    }
+}
+
+/** Chu kỳ lặp lại nhắc hẹn ghi chú. */
+enum class RepeatMode {
+    NONE, DAILY, WEEKLY, MONTHLY;
+
+    companion object {
+        fun fromName(raw: String?): RepeatMode =
+            entries.firstOrNull { it.name == raw } ?: NONE
+    }
+}
+
 /**
  * Ngôn ngữ hiển thị của app.
  *
@@ -24,5 +54,49 @@ enum class AppLanguage(val languageTag: String) {
     companion object {
         fun fromName(raw: String?): AppLanguage =
             entries.firstOrNull { it.name == raw } ?: SYSTEM
+    }
+}
+
+/** Kiểu hiển thị danh sách ghi chú giống Google Keep (lưới so le / danh sách). */
+enum class NotesViewMode {
+    GRID, LIST;
+
+    companion object {
+        fun fromName(raw: String?): NotesViewMode =
+            entries.firstOrNull { it.name == raw } ?: GRID
+    }
+}
+
+/** Nhóm phông chữ để phân loại trong bộ chọn phông. */
+enum class FontCategory {
+    SANS, SERIF, HANDWRITING, MONO
+}
+
+/**
+ * Danh sách phông chữ hỗ trợ đầy đủ dấu tiếng Việt (đóng gói offline trong :core:ui).
+ */
+enum class NoteFont(
+    val displayName: String,
+    val category: FontCategory,
+    val supportsHandwritingStyle: Boolean = false,
+) {
+    BE_VIETNAM_PRO("Be Vietnam Pro", FontCategory.SANS),
+    PLUS_JAKARTA_SANS("Plus Jakarta Sans", FontCategory.SANS),
+    INTER("Inter", FontCategory.SANS),
+    LORA("Lora", FontCategory.SERIF),
+    PLAYFAIR_DISPLAY("Playfair Display", FontCategory.SERIF),
+    PATRICK_HAND("Patrick Hand", FontCategory.HANDWRITING, true),
+    MALI("Mali", FontCategory.HANDWRITING, true),
+    DANCING_SCRIPT("Dancing Script", FontCategory.HANDWRITING, true),
+    PANGOLIN("Pangolin", FontCategory.HANDWRITING, true),
+    SRIRACHA("Sriracha", FontCategory.HANDWRITING, true),
+    JETBRAINS_MONO("JetBrains Mono", FontCategory.MONO);
+
+    companion object {
+        fun fromName(raw: String?): NoteFont? =
+            if (raw.isNullOrBlank()) null else entries.firstOrNull { it.name == raw }
+
+        fun fromNameOrDefault(raw: String?): NoteFont =
+            fromName(raw) ?: BE_VIETNAM_PRO
     }
 }

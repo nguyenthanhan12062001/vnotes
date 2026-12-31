@@ -8,4 +8,10 @@
     <string name="reminder_channel_description">Notifications when a note reminder is due</string>
     <string name="reminder_notification_text">Time to review your note.</string>
     <string name="reminder_default_title">Note</string>
+    <string name="widget_empty">No notes yet. Tap ＋ to add one.</string>
+    <string name="app_lock_screen_title">VNotes is locked</string>
+    <string name="app_lock_prompt_title">Unlock VNotes</string>
+    <string name="app_lock_prompt_subtitle">Authenticate to access your notes</string>
+    <string name="app_lock_unlock_button">Unlock</string>
+    <string name="app_lock_unavailable">Authentication is unavailable on this device.</string>
 </resources>

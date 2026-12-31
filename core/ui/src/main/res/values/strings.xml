@@ -1,18 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Ngôn ngữ mặc định của app là tiếng Anh. Bản tiếng Việt: values-vi/strings.xml -->
 <resources>
     <string name="app_name">VNotes</string>
 
     <string name="action_back">Back</string>
     <string name="action_cancel">Cancel</string>
-    <string name="action_close">Close</string>
-    <string name="action_add">Add</string>
-    <string name="action_delete">Delete</string>
     <string name="action_save">Save</string>
-    <string name="action_more">More options</string>
+    <string name="action_add">Add</string>
+    <string name="action_close">Close</string>
+    <string name="action_more">More</string>
     <string name="action_settings">Settings</string>
 
-    <string name="note_untitled">(No title)</string>
-    <string name="note_locked_preview">Encrypted content.</string>
+    <string name="note_untitled">Untitled</string>
+    <string name="note_locked_preview">Encrypted note — tap to unlock</string>
     <string name="note_color_selected">Selected color</string>
+
+    <string name="font_category_sans">Modern Sans</string>
+    <string name="font_category_serif">Editorial Serif</string>
+    <string name="font_category_handwriting">Handwriting</string>
+    <string name="font_category_mono">Monospace</string>
+    <string name="font_badge_handwriting">Handwritten</string>
+    <string name="font_use_app_default">Use app default font</string>
+    <string name="font_preview_sample">Chào buổi sáng — Đẹp, rõ nét, viết tay tự nhiên</string>
 </resources>

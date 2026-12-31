@@ -22,6 +22,9 @@ interface NoteDao {
     @Query("SELECT * FROM notes WHERE id = :noteId LIMIT 1")
     suspend fun getById(noteId: Long): NoteWithTags?
 
+    @Query("SELECT DISTINCT notebook FROM notes WHERE notebook != '' AND trashed = 0 ORDER BY notebook COLLATE NOCASE ASC")
+    fun observeNotebooks(): Flow<List<String>>
+
     @Insert
     suspend fun insert(note: NoteEntity): Long
 
@@ -52,6 +55,15 @@ interface NoteDao {
     @Query("UPDATE notes SET archived = :archived, updatedAt = :now WHERE id = :noteId")
     suspend fun setArchived(noteId: Long, archived: Boolean, now: Long)
 
+    @Query("UPDATE notes SET color = :color, updatedAt = :now WHERE id = :noteId")
+    suspend fun setColor(noteId: Long, color: Int, now: Long)
+
+    @Query("UPDATE notes SET notebook = :notebook, updatedAt = :now WHERE id = :noteId")
+    suspend fun setNotebook(noteId: Long, notebook: String, now: Long)
+
+    @Query("UPDATE notes SET reminderAt = :reminderAt, updatedAt = :now WHERE id = :noteId")
+    suspend fun setReminderAt(noteId: Long, reminderAt: Long?, now: Long)
+
     @Query("SELECT COUNT(*) FROM notes WHERE trashed = 1")
     suspend fun trashCount(): Int
 
@@ -61,7 +73,9 @@ interface NoteDao {
     )
     suspend fun snapshotForExport(): List<NoteEntity>
 
-    /** Dùng để dựng lại searchKey khi migrate schema (xem NotesMigrations). */
+    @Query("SELECT * FROM notes WHERE trashed = 0 AND archived = 0 ORDER BY pinned DESC, updatedAt DESC LIMIT :limit")
+    suspend fun topNotesForWidget(limit: Int): List<NoteEntity>
+
     @Query("SELECT id, title, body, locked FROM notes")
     suspend fun rowsForSearchKey(): List<SearchKeyRow>
 

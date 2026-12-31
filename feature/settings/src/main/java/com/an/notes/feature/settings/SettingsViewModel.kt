@@ -11,6 +11,9 @@ import com.an.notes.core.common.crypto.PasswordCrypto
 import com.an.notes.core.common.model.AppJson
 import com.an.notes.core.common.model.ExportPayload
 import com.an.notes.core.common.settings.AppLanguage
+import com.an.notes.core.common.settings.AppStyle
+import com.an.notes.core.common.settings.NoteFont
+import com.an.notes.core.common.settings.PaperPattern
 import com.an.notes.core.common.settings.ThemeMode
 import com.an.notes.core.data.db.NoteEntity
 import com.an.notes.core.data.repository.NotesRepository
@@ -37,12 +40,24 @@ class SettingsViewModel(
     val themeMode: StateFlow<ThemeMode> = settingsStore.themeMode
     val dynamicColor: StateFlow<Boolean> = settingsStore.dynamicColor
     val language: StateFlow<AppLanguage> = settingsStore.language
+    val defaultFont: StateFlow<NoteFont> = settingsStore.defaultFont
+    val appStyle: StateFlow<AppStyle> = settingsStore.appStyle
+    val paperPattern: StateFlow<PaperPattern> = settingsStore.paperPattern
+    val appLockEnabled: StateFlow<Boolean> = settingsStore.appLockEnabled
 
     fun setThemeMode(mode: ThemeMode) = settingsStore.setThemeMode(mode)
 
     fun setDynamicColor(enabled: Boolean) = settingsStore.setDynamicColor(enabled)
 
     fun setLanguage(language: AppLanguage) = settingsStore.setLanguage(language)
+
+    fun setDefaultFont(font: NoteFont) = settingsStore.setDefaultFont(font)
+
+    fun setAppStyle(style: AppStyle) = settingsStore.setAppStyle(style)
+
+    fun setPaperPattern(pattern: PaperPattern) = settingsStore.setPaperPattern(pattern)
+
+    fun setAppLockEnabled(enabled: Boolean) = settingsStore.setAppLockEnabled(enabled)
 
     fun clearMessage() {
         message = null
@@ -156,7 +171,11 @@ class SettingsViewModel(
                 body = note.body,
                 type = note.type,
                 checklist = AppJson.encodeChecklist(note.checklist),
+                tablesJson = AppJson.encodeTables(note.tables),
                 color = note.color,
+                fontKey = note.fontKey,
+                notebook = note.notebook,
+                reminderRepeat = note.reminderRepeat,
                 pinned = note.pinned,
                 favorite = note.favorite,
                 archived = note.archived,

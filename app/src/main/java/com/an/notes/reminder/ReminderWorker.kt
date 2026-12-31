@@ -62,6 +62,20 @@ class ReminderWorker(
             .build()
 
         NotificationManagerCompat.from(applicationContext).notify(noteId.toInt(), notification)
+
+        // Tự động lên lịch lại nếu người dùng chọn nhắc lặp (Hằng ngày / Hằng tuần / Hằng tháng).
+        val repeatRaw = inputData.getString(ReminderScheduler.KEY_REPEAT)
+        val repeatMode = com.an.notes.core.common.settings.RepeatMode.fromName(repeatRaw)
+        val nextAt = ReminderScheduler.nextTriggerMillis(System.currentTimeMillis(), repeatMode)
+        if (nextAt != null) {
+            val app = applicationContext as? NotesApp
+            app?.container?.reminders?.schedule(noteId, title, nextAt, repeatMode)
+            if (app != null) {
+                kotlinx.coroutines.runBlocking {
+                    runCatching { app.container.repository.setReminderAt(noteId, nextAt) }
+                }
+            }
+        }
         return Result.success()
     }
 

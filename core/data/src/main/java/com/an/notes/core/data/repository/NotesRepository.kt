@@ -5,38 +5,83 @@ import com.an.notes.core.common.text.Sanitizer
 import com.an.notes.core.common.text.SearchKey
 import com.an.notes.core.data.db.NoteDao
 import com.an.notes.core.data.db.NoteEntity
+import com.an.notes.core.data.db.NoteRevisionDao
+import com.an.notes.core.data.db.NoteRevisionEntity
 import com.an.notes.core.data.db.NoteTagCrossRef
+import com.an.notes.core.data.db.NoteTemplateDao
+import com.an.notes.core.data.db.NoteTemplateEntity
 import com.an.notes.core.data.db.NoteWithTags
 import com.an.notes.core.data.db.NotesDatabase
 import com.an.notes.core.data.db.TagDao
 import com.an.notes.core.data.db.TagEntity
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 class NotesRepository(
     private val database: NotesDatabase,
     private val noteDao: NoteDao,
     private val tagDao: TagDao,
+    private val revisionDao: NoteRevisionDao? = null,
+    private val templateDao: NoteTemplateDao? = null,
 ) {
+
+    private val revisions: NoteRevisionDao? get() = revisionDao ?: runCatching { database.revisionDao() }.getOrNull()
+    private val templates: NoteTemplateDao? get() = templateDao ?: runCatching { database.templateDao() }.getOrNull()
 
     fun observeAll(): Flow<List<NoteWithTags>> = noteDao.observeAll()
 
     fun observeTags(): Flow<List<TagEntity>> = tagDao.observeAll()
 
+    fun observeNotebooks(): Flow<List<String>> = noteDao.observeNotebooks()
+
+    fun observeRevisions(noteId: Long): Flow<List<NoteRevisionEntity>> =
+        revisions?.observeForNote(noteId) ?: emptyFlow()
+
+    fun observeTemplates(): Flow<List<NoteTemplateEntity>> =
+        templates?.observeAll() ?: emptyFlow()
+
     suspend fun getNote(noteId: Long): NoteWithTags? = noteDao.getById(noteId)
+
+    suspend fun topNotesForWidget(limit: Int = 5): List<NoteEntity> = noteDao.topNotesForWidget(limit)
 
     suspend fun trashCount(): Int = noteDao.trashCount()
 
-    /**
-     * Lưu ghi chú (insert hoặc update) kèm danh sách thẻ, trong 1 transaction
-     * để không bao giờ tồn tại trạng thái "ghi chú đã lưu nhưng thẻ thì chưa".
-     */
     suspend fun saveNote(note: NoteEntity, tagNames: List<String>): Long =
         database.withTransaction {
-            // Khoá tìm kiếm luôn được tính lại từ nội dung thật, không tin giá trị
-            // do tầng UI truyền xuống.
             val stored = note.copy(
                 searchKey = SearchKey.forNote(note.title, note.body, note.locked),
             )
+            // Lưu bản chụp lịch sử phiên bản tự động nếu ghi chú cũ đã có nội dung khác.
+            if (stored.id > 0L && !stored.locked) {
+                val previous = noteDao.getById(stored.id)?.note
+                if (previous != null && !previous.locked) {
+                    val changed = previous.title != stored.title ||
+                        previous.body != stored.body ||
+                        previous.checklist != stored.checklist ||
+                        previous.tablesJson != stored.tablesJson
+                    val hasContent = previous.title.isNotBlank() || previous.body.isNotBlank() || previous.checklist != "[]"
+                    if (changed && hasContent) {
+                        revisions?.let { rDao ->
+                            val latest = rDao.latestForNote(stored.id)
+                            val elapsed = if (latest == null) Long.MAX_VALUE else System.currentTimeMillis() - latest.createdAt
+                            if (latest == null || elapsed >= REVISION_COOLDOWN_MS || latest.body != previous.body) {
+                                rDao.insert(
+                                    NoteRevisionEntity(
+                                        noteId = stored.id,
+                                        title = previous.title,
+                                        body = previous.body,
+                                        checklist = previous.checklist,
+                                        tablesJson = previous.tablesJson,
+                                        createdAt = System.currentTimeMillis(),
+                                    ),
+                                )
+                                rDao.pruneOld(stored.id, MAX_REVISIONS)
+                            }
+                        }
+                    }
+                }
+            }
+
             val id = if (stored.id == 0L) {
                 noteDao.insert(stored)
             } else {
@@ -89,6 +134,68 @@ class NotesRepository(
     suspend fun setArchived(noteId: Long, archived: Boolean) =
         noteDao.setArchived(noteId, archived, System.currentTimeMillis())
 
+    suspend fun setColor(noteId: Long, color: Int) =
+        noteDao.setColor(noteId, color.coerceIn(0, 11), System.currentTimeMillis())
+
+    suspend fun setNotebook(noteId: Long, notebook: String) =
+        noteDao.setNotebook(noteId, notebook.trim().take(40), System.currentTimeMillis())
+
+    suspend fun setReminderAt(noteId: Long, reminderAt: Long?) =
+        noteDao.setReminderAt(noteId, reminderAt, System.currentTimeMillis())
+
+    // ---------- Thao tác hàng loạt (Multi-select) ----------
+
+    suspend fun batchSetPinned(ids: Set<Long>, pinned: Boolean) {
+        val now = System.currentTimeMillis()
+        database.withTransaction { ids.forEach { noteDao.setPinned(it, pinned, now) } }
+    }
+
+    suspend fun batchSetColor(ids: Set<Long>, color: Int) {
+        val now = System.currentTimeMillis()
+        val safeColor = color.coerceIn(0, 11)
+        database.withTransaction { ids.forEach { noteDao.setColor(it, safeColor, now) } }
+    }
+
+    suspend fun batchSetNotebook(ids: Set<Long>, notebook: String) {
+        val now = System.currentTimeMillis()
+        val safeName = notebook.trim().take(40)
+        database.withTransaction { ids.forEach { noteDao.setNotebook(it, safeName, now) } }
+    }
+
+    suspend fun batchSetArchived(ids: Set<Long>, archived: Boolean) {
+        val now = System.currentTimeMillis()
+        database.withTransaction { ids.forEach { noteDao.setArchived(it, archived, now) } }
+    }
+
+    suspend fun batchMoveToTrash(ids: Set<Long>) {
+        val now = System.currentTimeMillis()
+        database.withTransaction { ids.forEach { noteDao.moveToTrash(it, now) } }
+    }
+
+    suspend fun batchRestore(ids: Set<Long>) {
+        val now = System.currentTimeMillis()
+        database.withTransaction { ids.forEach { noteDao.restoreFromTrash(it, now) } }
+    }
+
+    suspend fun batchDeleteForever(ids: Set<Long>) {
+        database.withTransaction {
+            ids.forEach { noteDao.deleteById(it) }
+            tagDao.deleteOrphans()
+        }
+    }
+
+    // ---------- Mẫu ghi chú (Templates Library) ----------
+
+    suspend fun saveTemplate(template: NoteTemplateEntity): Long =
+        templates?.insert(template) ?: 0L
+
+    suspend fun getTemplate(id: Long): NoteTemplateEntity? =
+        templates?.getById(id)
+
+    suspend fun deleteTemplate(id: Long) {
+        templates?.deleteById(id)
+    }
+
     /** Ghi chú chưa xoá + tên thẻ tương ứng, dùng cho xuất JSON. */
     suspend fun exportSnapshot(): List<Pair<NoteEntity, List<String>>> =
         noteDao.snapshotForExport().map { note ->
@@ -96,4 +203,9 @@ class NotesRepository(
         }
 
     suspend fun insertImported(note: NoteEntity, tagNames: List<String>): Long = saveNote(note, tagNames)
+
+    private companion object {
+        const val MAX_REVISIONS = 15
+        const val REVISION_COOLDOWN_MS = 20_000L
+    }
 }

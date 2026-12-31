@@ -66,7 +66,11 @@ object Transfer {
                 body = note.body,
                 type = note.type,
                 checklist = AppJson.decodeChecklist(note.checklist),
+                tables = AppJson.decodeTables(note.tablesJson),
                 color = note.color.coerceIn(0, COLOR_COUNT - 1),
+                fontKey = note.fontKey,
+                notebook = note.notebook,
+                reminderRepeat = note.reminderRepeat,
                 pinned = note.pinned,
                 favorite = note.favorite,
                 archived = note.archived,
@@ -133,7 +137,7 @@ object Transfer {
         val notes = payload.notes
             .take(ExportPayload.MAX_IMPORT_NOTES)
             .map(::sanitize)
-            .filter { it.title.isNotBlank() || it.body.isNotBlank() || it.checklist.isNotEmpty() }
+            .filter { it.title.isNotBlank() || it.body.isNotBlank() || it.checklist.isNotEmpty() || it.tables.isNotEmpty() }
 
         if (notes.isEmpty()) return ImportPlan.Failure(ImportError.EMPTY)
         return ImportPlan.Success(notes)
@@ -156,7 +160,11 @@ object Transfer {
                 NoteEntity.TYPE_TEXT
             },
             checklist = items,
+            tables = source.tables.take(AppJson.MAX_TABLES),
             color = source.color.coerceIn(0, COLOR_COUNT - 1),
+            fontKey = com.an.notes.core.common.settings.NoteFont.fromName(source.fontKey)?.name ?: "",
+            notebook = source.notebook.trim().take(40),
+            reminderRepeat = com.an.notes.core.common.settings.RepeatMode.fromName(source.reminderRepeat).name,
             pinned = source.pinned,
             favorite = source.favorite,
             archived = source.archived,
@@ -166,7 +174,7 @@ object Transfer {
         )
     }
 
-    const val COLOR_COUNT = 8
+    const val COLOR_COUNT = 12
 
     /**
      * Đọc stream có giới hạn kích thước. Trả về null nếu vượt [max]

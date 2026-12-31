@@ -1,61 +1,139 @@
 package com.an.notes.feature.editor
 
 import android.Manifest
+import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.an.notes.core.common.rich.NoteExportFormatter
+import com.an.notes.core.common.settings.AppStyle
+import com.an.notes.core.common.settings.RepeatMode
+import com.an.notes.core.data.media.AttachmentStorage
+import com.an.notes.core.ui.theme.LocalAppStyle
+import com.an.notes.core.ui.theme.LocalPaperPattern
+import com.an.notes.core.ui.theme.notebookPaper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Done
+import androidx.compose.material.icons.filled.FontDownload
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.an.notes.core.common.text.FormatAction
-import com.an.notes.core.common.text.MarkdownEditing
+import androidx.compose.ui.unit.sp
+import com.an.notes.core.common.rich.RichBlockType
+import com.an.notes.core.common.rich.RichDocument
+import com.an.notes.core.common.rich.RichEditorEngine
 import com.an.notes.core.data.db.NoteEntity
 import com.an.notes.core.data.security.BiometricGate
-import com.an.notes.core.ui.security.SecureScreenEffect
 import com.an.notes.core.ui.R as CoreR
 import com.an.notes.core.ui.locale.LocalHostActivity
-import com.an.notes.core.ui.markdown.markdownToAnnotatedString
+import com.an.notes.core.ui.rich.FontPickerList
+import com.an.notes.core.ui.rich.RichDocumentPreview
+import com.an.notes.core.ui.rich.RichStylePalette
+import com.an.notes.core.ui.rich.RichTextVisualTransformation
+import com.an.notes.core.ui.security.SecureScreenEffect
 import com.an.notes.core.ui.text.asString
+import com.an.notes.core.ui.theme.AppFonts
+import com.an.notes.core.ui.theme.LocalDefaultNoteFont
+import com.an.notes.core.ui.theme.noteBorderColor
+import com.an.notes.core.ui.theme.noteContainerColor
+import com.an.notes.core.ui.theme.paragraphShadingColor
+import com.an.notes.core.ui.theme.richHighlightColor
+import com.an.notes.core.ui.theme.richTextColor
+import java.util.Locale
 
 /**
- * Màn hình soạn thảo.
- *
- * Mọi text hiển thị lấy từ resource để đổi ngôn ngữ runtime; ViewModel chỉ
- * giữ dữ liệu, không giữ chuỗi đã dịch.
+ * Màn hình soạn thảo kết hợp:
+ * - Không gian viết thoáng toàn màn hình tinted màu Google Keep.
+ * - Chọn phông chữ riêng cho từng ghi chú hoặc riêng từng đoạn chữ (11 phông Việt gồm 5 phông viết tay!).
+ * - Định dạng kiểu Microsoft Word hiển thị **trực tiếp theo từng đoạn** (căn lề, thụt lề, giãn dòng,
+ *   tô nền, viền trái, danh sách số/bullet/checkbox thật, x²/x₂, đổi hoa/thường, Format Painter,
+ *   Tìm & Thay thế, Ribbon 4 thẻ `Aa`, chèn ngày giờ/mẫu/ký hiệu và Undo/Redo).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,27 +143,167 @@ fun EditorScreen(
 ) {
     val state = vm.state
     val context = LocalContext.current
-    // LocalContext có thể là ContextImpl đã override locale (không phải Activity),
-    // nên không cast được sang FragmentActivity; LocalHostActivity giữ Activity gốc
-    // để BiometricPrompt vẫn hoạt động sau khi đổi ngôn ngữ.
     val activity = LocalHostActivity.current
+    val locale = LocalConfiguration.current.locales[0] ?: Locale("vi", "VN")
+    val defaultFont = LocalDefaultNoteFont.current
+    val activeFont = state.noteFont ?: defaultFont
+    val activeFontFamily = AppFonts.fontFamily(activeFont)
+    val activeFontScale = AppFonts.sizeMultiplier(activeFont)
+    val appStyle = LocalAppStyle.current
+    val paperPattern = LocalPaperPattern.current
+    val isNotebookMode = appStyle == AppStyle.NOTEBOOK
+    val darkTheme = isSystemInDarkTheme()
+    val scope = rememberCoroutineScope()
+
+    val revisions by vm.revisionsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val existingNotebooks by vm.notebooksFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
     var showTagDialog by remember { mutableStateOf(false) }
     var showReminderDialog by remember { mutableStateOf(false) }
+    var showNotebookDialog by remember { mutableStateOf(false) }
+    var showColorSheet by remember { mutableStateOf(false) }
+    var showFontSheet by remember { mutableStateOf(false) }
+    var showFormatRibbon by remember { mutableStateOf(false) }
+    var showDrawingDialog by remember { mutableStateOf(false) }
+    var showHistorySheet by remember { mutableStateOf(false) }
+    var showExportSheet by remember { mutableStateOf(false) }
+    var showSaveTemplateDialog by remember { mutableStateOf(false) }
+    var isRecordingAudio by remember { mutableStateOf(false) }
+    var showFindBar by remember { mutableStateOf(false) }
+    var showReplaceField by remember { mutableStateOf(false) }
+    var findQuery by remember { mutableStateOf("") }
+    var replaceText by remember { mutableStateOf("") }
+    var activeMatchIdx by remember { mutableIntStateOf(0) }
     var authError by remember { mutableStateOf<String?>(null) }
 
-    // Vùng chọn của ô nội dung. Chỉ giữ ở lớp UI để thanh định dạng biết chèn
-    // vào đâu; ViewModel vẫn chỉ giữ String thuần.
+    val voiceRecorder = remember(context) { VoiceRecorderController(context) }
+    DisposableEffect(Unit) {
+        onDispose { voiceRecorder.stopAndDiscard() }
+    }
+
+    val canvasColor by animateColorAsState(
+        targetValue = if (state.color == 0) MaterialTheme.colorScheme.background else noteContainerColor(state.color),
+        label = "editor_canvas_color",
+    )
+
+    // Đồng bộ selection mượt mà với TextFieldValue; richDoc giữ toàn bộ metadata định dạng.
     var bodyField by remember {
-        mutableStateOf(TextFieldValue(state.body, TextRange(state.body.length)))
+        mutableStateOf(TextFieldValue(state.richDoc.text, TextRange(state.richDoc.text.length)))
     }
-    if (bodyField.text != state.body) {
-        bodyField = TextFieldValue(state.body, TextRange(state.body.length))
+    if (bodyField.text != state.richDoc.text) {
+        val clampedStart = bodyField.selection.start.coerceIn(0, state.richDoc.text.length)
+        val clampedEnd = bodyField.selection.end.coerceIn(clampedStart, state.richDoc.text.length)
+        bodyField = TextFieldValue(state.richDoc.text, TextRange(clampedStart, clampedEnd))
     }
+
+    var bodyLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val textMeasurer = rememberTextMeasurer()
+
+    // Palette màu đã resolve để VisualTransformation không phải gọi @Composable.
+    val textColors = List(RichDocument.TEXT_COLOR_COUNT) { richTextColor(it) }
+    val highlightColors = List(RichDocument.HIGHLIGHT_COLOR_COUNT) { richHighlightColor(it) }
+    val shadingColors = List(RichDocument.SHADING_COLOR_COUNT) { paragraphShadingColor(it) }
+    val stylePalette = RichStylePalette(
+        textColors = textColors,
+        highlightColors = highlightColors,
+        shadingColors = shadingColors,
+        codeBackground = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+        codeTextColor = MaterialTheme.colorScheme.primary,
+        quoteColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        dividerColor = MaterialTheme.colorScheme.outlineVariant,
+    )
+
+    val findMatches = remember(state.richDoc.text, findQuery, showFindBar) {
+        if (showFindBar && findQuery.isNotEmpty()) {
+            RichEditorEngine.findMatches(state.richDoc.text, findQuery, ignoreCase = true)
+        } else {
+            emptyList()
+        }
+    }
+    if (findMatches.isEmpty() && activeMatchIdx != 0) {
+        activeMatchIdx = 0
+    } else if (findMatches.isNotEmpty() && activeMatchIdx >= findMatches.size) {
+        activeMatchIdx = 0
+    }
+
+    val visualTransformation = remember(
+        state.richDoc,
+        stylePalette,
+        activeFontFamily,
+        activeFontScale,
+        findMatches,
+        activeMatchIdx,
+    ) {
+        RichTextVisualTransformation(
+            document = state.richDoc,
+            palette = stylePalette,
+            defaultFontFamily = activeFontFamily,
+            baseLineHeightSp = 26f * activeFontScale,
+            findMatches = findMatches,
+            activeMatchIndex = if (findMatches.isNotEmpty()) activeMatchIdx else -1,
+        )
+    }
+
+    val (selParagraphIdx, _) = remember(state.richDoc.text, bodyField.selection) {
+        RichEditorEngine.selectedParagraphRange(
+            state.richDoc.text,
+            bodyField.selection.start,
+            bodyField.selection.end,
+        )
+    }
+    val currentParagraphStyle = state.richDoc.paragraphStyleAt(selParagraphIdx)
+    val stats = remember(state.richDoc) { RichEditorEngine.computeStats(state.richDoc) }
 
     val notificationPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { /* Người dùng từ chối vẫn giữ nhắc hẹn, chỉ không có thông báo. */ }
+    ) { }
+
+    val audioErrorMsg = stringResource(R.string.editor_recording_error)
+    val audioPermDeniedMsg = stringResource(R.string.editor_recording_perm_denied)
+    val audioPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            if (voiceRecorder.start()) {
+                isRecordingAudio = true
+            } else {
+                Toast.makeText(context, audioErrorMsg, Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            Toast.makeText(context, audioPermDeniedMsg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val attachment = withContext(Dispatchers.IO) {
+                    AttachmentStorage.importImage(context, uri)
+                }
+                if (attachment != null) {
+                    vm.addAttachment(attachment)
+                }
+            }
+        }
+    }
+
+    fun startAudioRecording() {
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            if (voiceRecorder.start()) {
+                isRecordingAudio = true
+            } else {
+                Toast.makeText(context, audioErrorMsg, Toast.LENGTH_SHORT).show()
+            }
+        } else {
+            audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
 
     val messageText = state.message?.asString()
     val unlockTitle = stringResource(R.string.editor_unlock_prompt_title)
@@ -94,11 +312,14 @@ fun EditorScreen(
     val needLockScreen = stringResource(R.string.editor_error_need_lock_screen)
 
     BackHandler {
-        vm.save()
-        onBack()
+        if (showFindBar) {
+            showFindBar = false
+        } else {
+            vm.save()
+            onBack()
+        }
     }
 
-    // Ghi chú đang khoá vừa được mở khoá: chặn chụp màn hình và ảnh Recents.
     SecureScreenEffect(enabled = state.locked && !state.contentHidden)
 
     LaunchedEffect(state.message) {
@@ -106,6 +327,20 @@ fun EditorScreen(
             Toast.makeText(context, messageText, Toast.LENGTH_SHORT).show()
             vm.clearMessage()
         }
+    }
+
+    fun applyEditResult(res: com.an.notes.core.common.rich.RichEditResult) {
+        bodyField = TextFieldValue(
+            text = res.document.text,
+            selection = TextRange(res.selStart, res.selEnd),
+        )
+    }
+
+    fun jumpToMatch(index: Int) {
+        val range = findMatches.getOrNull(index) ?: return
+        bodyField = bodyField.copy(
+            selection = TextRange(range.first, (range.last + 1).coerceAtMost(bodyField.text.length)),
+        )
     }
 
     fun unlockWithAuth() {
@@ -126,118 +361,366 @@ fun EditorScreen(
     }
 
     Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
+        containerColor = canvasColor,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        stringResource(
-                            if (state.isNew) R.string.editor_title_new else R.string.editor_title_edit,
-                        ),
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = {
-                        vm.save()
-                        onBack()
-                    }) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(CoreR.string.action_back),
-                        )
-                    }
-                },
-                actions = {
-                    EditorTopBarActions(
-                        state = state,
-                        onTogglePreview = vm::togglePreview,
-                        onTogglePin = vm::togglePinned,
-                        onToggleFavorite = vm::toggleFavorite,
-                        onToggleArchive = vm::toggleArchived,
-                        onToggleType = {
-                            vm.setType(
-                                if (state.isChecklist) {
-                                    NoteEntity.TYPE_TEXT
-                                } else {
-                                    NoteEntity.TYPE_CHECKLIST
-                                },
-                            )
-                        },
-                        onAddReminder = { showReminderDialog = true },
-                        onLock = {
-                            if (BiometricGate.isAvailable(context)) {
-                                vm.lockNote()
-                            } else {
-                                Toast.makeText(context, needLockScreen, Toast.LENGTH_LONG).show()
-                            }
-                        },
-                        onRemoveLock = vm::removeLock,
-                        onAddTag = { showTagDialog = true },
-                        onSave = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = canvasColor.copy(alpha = 0.94f),
+                    ),
+                    title = {},
+                    navigationIcon = {
+                        IconButton(onClick = {
                             vm.save()
                             onBack()
+                        }) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(CoreR.string.action_back),
+                            )
+                        }
+                    },
+                    actions = {
+                        EditorTopBarActions(
+                            state = state,
+                            onUndo = vm::undo,
+                            onRedo = vm::redo,
+                            onTogglePreview = vm::togglePreview,
+                            onTogglePin = vm::togglePinned,
+                            onToggleFavorite = vm::toggleFavorite,
+                            onToggleArchive = vm::toggleArchived,
+                            onToggleType = {
+                                vm.setType(
+                                    if (state.isChecklist) NoteEntity.TYPE_TEXT else NoteEntity.TYPE_CHECKLIST,
+                                )
+                            },
+                            onAddReminder = { showReminderDialog = true },
+                            onLock = {
+                                if (BiometricGate.isAvailable(context)) {
+                                    vm.lockNote()
+                                } else {
+                                    Toast.makeText(context, needLockScreen, Toast.LENGTH_LONG).show()
+                                }
+                            },
+                            onRemoveLock = vm::removeLock,
+                            onAddTag = { showTagDialog = true },
+                            onSave = {
+                                vm.save()
+                                onBack()
+                            },
+                            onPickNotebook = { showNotebookDialog = true },
+                            onAddPhoto = {
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                )
+                            },
+                            onAddDrawing = { showDrawingDialog = true },
+                            onRecordAudio = { startAudioRecording() },
+                            onInsertTable = { vm.addTable() },
+                            onOpenHistory = { showHistorySheet = true },
+                            onExport = { showExportSheet = true },
+                            onSaveTemplate = { showSaveTemplateDialog = true },
+                        )
+                    },
+                )
+
+                AnimatedVisibility(
+                    visible = showFindBar && !state.contentHidden && !state.isChecklist,
+                    enter = expandVertically() + fadeIn(),
+                    exit = shrinkVertically() + fadeOut(),
+                ) {
+                    FindReplaceBar(
+                        query = findQuery,
+                        replaceText = replaceText,
+                        showReplace = showReplaceField,
+                        matchCount = findMatches.size,
+                        activeMatchIndex = activeMatchIdx,
+                        onQueryChange = {
+                            findQuery = it
+                            activeMatchIdx = 0
                         },
+                        onReplaceTextChange = { replaceText = it },
+                        onToggleReplace = { showReplaceField = !showReplaceField },
+                        onPrevMatch = {
+                            if (findMatches.isNotEmpty()) {
+                                activeMatchIdx = (activeMatchIdx - 1 + findMatches.size) % findMatches.size
+                                jumpToMatch(activeMatchIdx)
+                            }
+                        },
+                        onNextMatch = {
+                            if (findMatches.isNotEmpty()) {
+                                activeMatchIdx = (activeMatchIdx + 1) % findMatches.size
+                                jumpToMatch(activeMatchIdx)
+                            }
+                        },
+                        onReplaceCurrent = {
+                            val target = findMatches.getOrNull(activeMatchIdx) ?: return@FindReplaceBar
+                            applyEditResult(vm.replaceMatch(target, replaceText))
+                        },
+                        onReplaceAll = {
+                            val count = vm.replaceAllMatches(findQuery, replaceText)
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.editor_replaced_toast, count),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        },
+                        onClose = { showFindBar = false },
                     )
-                },
-            )
+                }
+            }
+        },
+        bottomBar = {
+            if (!state.contentHidden && !state.isChecklist && !state.preview) {
+                WordFormatToolbar(
+                    typingStyle = state.typingStyle,
+                    currentParagraph = currentParagraphStyle,
+                    canUndo = state.canUndo,
+                    canRedo = state.canRedo,
+                    hasCopiedFormat = state.copiedStyle != null,
+                    findBarVisible = showFindBar,
+                    onOpenRibbon = { showFormatRibbon = true },
+                    onUndo = vm::undo,
+                    onRedo = vm::redo,
+                    onBold = { vm.toggleBold(bodyField.selection.start, bodyField.selection.end) },
+                    onItalic = { vm.toggleItalic(bodyField.selection.start, bodyField.selection.end) },
+                    onUnderline = { vm.toggleUnderline(bodyField.selection.start, bodyField.selection.end) },
+                    onStrike = { vm.toggleStrike(bodyField.selection.start, bodyField.selection.end) },
+                    onCode = { vm.toggleCode(bodyField.selection.start, bodyField.selection.end) },
+                    onSuperscript = { vm.toggleSuperscript(bodyField.selection.start, bodyField.selection.end) },
+                    onSubscript = { vm.toggleSubscript(bodyField.selection.start, bodyField.selection.end) },
+                    onTextColor = { c -> vm.setTextColor(c, bodyField.selection.start, bodyField.selection.end) },
+                    onHighlightColor = { h -> vm.setHighlightColor(h, bodyField.selection.start, bodyField.selection.end) },
+                    onSizeScale = { s -> vm.setFontSizeScale(s, bodyField.selection.start, bodyField.selection.end) },
+                    onBlockType = { b -> vm.toggleBlockType(b, bodyField.selection.start, bodyField.selection.end) },
+                    onAlign = { a -> vm.setAlignment(a, bodyField.selection.start, bodyField.selection.end) },
+                    onIndent = { d -> vm.changeIndent(d, bodyField.selection.start, bodyField.selection.end) },
+                    onDivider = { applyEditResult(vm.insertDivider(bodyField.selection.start)) },
+                    onCopyFormat = { vm.copyFormat(bodyField.selection.start, bodyField.selection.end) },
+                    onApplyCopiedFormat = { vm.applyCopiedFormat(bodyField.selection.start, bodyField.selection.end) },
+                    onCancelCopiedFormat = vm::clearCopiedFormat,
+                    onToggleFind = { showFindBar = !showFindBar },
+                    onClearFormat = { vm.clearFormatting(bodyField.selection.start, bodyField.selection.end) },
+                    modifier = Modifier.imePadding(),
+                )
+            }
         },
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .then(
+                    if (isNotebookMode) {
+                        Modifier.notebookPaper(
+                            pattern = paperPattern,
+                            darkTheme = darkTheme,
+                            showMarginLine = true,
+                            showBindingHoles = true,
+                            lineSpacingDp = 26.dp,
+                            topOffsetDp = 12.dp,
+                        )
+                    } else {
+                        Modifier
+                    },
+                )
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(
+                    start = if (isNotebookMode) 44.dp else 20.dp,
+                    end = 20.dp,
+                    top = 4.dp,
+                    bottom = 4.dp,
+                ),
         ) {
             if (state.contentHidden) {
                 LockedPlaceholder(error = authError, onUnlock = { unlockWithAuth() })
                 return@Column
             }
 
-            OutlinedTextField(
-                value = state.title,
-                onValueChange = vm::setTitle,
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(stringResource(R.string.editor_title_hint)) },
-                singleLine = true,
-                textStyle = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+            // Tiêu đề không viền kiểu Google Keep, hiển thị đúng phông chữ của ghi chú
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp, bottom = 6.dp),
+            ) {
+                if (state.title.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.editor_title_hint),
+                        style = MaterialTheme.typography.headlineMedium.copy(
+                            fontFamily = activeFontFamily,
+                            fontSize = (24f * activeFontScale).sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                    )
+                }
+                BasicTextField(
+                    value = state.title,
+                    onValueChange = vm::setTitle,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.headlineMedium.copy(
+                        fontFamily = activeFontFamily,
+                        fontSize = (24f * activeFontScale).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("editor_title_input"),
+                )
+            }
+
+            // Thanh chip chọn phông chữ, màu nền và thống kê từ/ký tự
+            EditorQuickMetaRow(
+                fontLabel = activeFont.displayName,
+                notebook = state.notebook,
+                colorIndex = state.color,
+                wordCount = stats.words,
+                showStats = !state.isChecklist,
+                onPickFont = { showFontSheet = true },
+                onPickColor = { showColorSheet = true },
+                onPickNotebook = { showNotebookDialog = true },
             )
 
-            Spacer(Modifier.height(10.dp))
-            ColorRow(selected = state.color, onSelect = vm::setColor)
-            Spacer(Modifier.height(12.dp))
-
-            if (state.isChecklist) {
-                ChecklistEditor(vm)
-            } else if (state.preview) {
-                MarkdownPreview(body = state.body)
-            } else {
-                FormatToolbar(
-                    onAction = { action: FormatAction ->
-                        val current = bodyField
-                        val result = MarkdownEditing.apply(
-                            text = current.text,
-                            selStart = current.selection.start,
-                            selEnd = current.selection.end,
-                            action = action,
-                        )
-                        bodyField = TextFieldValue(
-                            text = result.text,
-                            selection = TextRange(result.selectionStart, result.selectionEnd),
-                        )
-                        vm.setBody(result.text)
+            if (isRecordingAudio) {
+                ActiveRecordingBanner(
+                    onStopSave = {
+                        val saved = voiceRecorder.stopAndSave()
+                        isRecordingAudio = false
+                        if (saved != null) vm.addAttachment(saved)
+                    },
+                    onCancel = {
+                        voiceRecorder.stopAndDiscard()
+                        isRecordingAudio = false
                     },
                 )
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = bodyField,
-                    onValueChange = { new ->
-                        bodyField = new
-                        vm.setBody(new.text)
-                    },
+            }
+
+            AttachmentGallery(
+                attachments = state.attachments,
+                onRemove = { item ->
+                    vm.removeAttachment(item.id)
+                    scope.launch(Dispatchers.IO) { AttachmentStorage.deleteFile(context, item.path) }
+                },
+            )
+
+            AudioAttachmentList(
+                attachments = state.attachments,
+                onRemove = { item ->
+                    vm.removeAttachment(item.id)
+                    scope.launch(Dispatchers.IO) { AttachmentStorage.deleteFile(context, item.path) }
+                },
+            )
+
+            Spacer(Modifier.height(14.dp))
+
+            if (state.isChecklist) {
+                ChecklistEditor(
+                    vm = vm,
+                    fontFamily = activeFontFamily,
+                    fontScale = activeFontScale,
+                )
+            } else if (state.preview) {
+                RichDocumentPreview(
+                    document = state.richDoc,
+                    fontFamily = activeFontFamily,
+                    sizeMultiplier = activeFontScale,
+                    palette = stylePalette,
+                    onToggleCheckbox = { pIdx -> vm.togglePreviewCheckbox(pIdx) },
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(stringResource(R.string.editor_body_hint)) },
-                    minLines = 8,
-                    textStyle = MaterialTheme.typography.bodyLarge,
+                )
+            } else {
+                // Trình soạn thảo Rich Text trực tiếp (WYSIWYG 1:1 theo từng đoạn văn)
+                val accentColor = MaterialTheme.colorScheme.primary
+                val quoteBarColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+                val calloutFill = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+                val codeBg = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)
+                val dividerColor = MaterialTheme.colorScheme.outlineVariant
+                val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 16.dp),
+                ) {
+                    if (bodyField.text.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.editor_body_hint),
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontFamily = activeFontFamily,
+                                fontSize = (16f * activeFontScale).sp,
+                                lineHeight = (25f * activeFontScale).sp,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.52f),
+                        )
+                    }
+                    BasicTextField(
+                        value = bodyField,
+                        onValueChange = { new ->
+                            val prevText = bodyField.text
+                            if (new.text != prevText) {
+                                val res = vm.onRichTextChanged(
+                                    newText = new.text,
+                                    newSelStart = new.selection.start,
+                                    newSelEnd = new.selection.end,
+                                )
+                                bodyField = TextFieldValue(
+                                    text = res.document.text,
+                                    selection = TextRange(res.selStart, res.selEnd),
+                                    composition = if (res.document.text == new.text) new.composition else null,
+                                )
+                            } else {
+                                bodyField = new
+                                vm.syncTypingStyleFromCursor(new.selection.start, new.selection.end)
+                            }
+                        },
+                        visualTransformation = visualTransformation,
+                        onTextLayout = { bodyLayoutResult = it },
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            fontFamily = activeFontFamily,
+                            fontSize = (16f * activeFontScale).sp,
+                            lineHeight = (26f * activeFontScale).sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        cursorBrush = SolidColor(accentColor),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(420.dp.coerceAtLeast(320.dp))
+                            .drawBehind {
+                                val layout = bodyLayoutResult ?: return@drawBehind
+                                drawParagraphDecorators(
+                                    doc = state.richDoc,
+                                    layout = layout,
+                                    textMeasurer = textMeasurer,
+                                    textColors = textColors,
+                                    shadingColors = shadingColors,
+                                    quoteBarColor = quoteBarColor,
+                                    calloutFill = calloutFill,
+                                    codeBg = codeBg,
+                                    dividerColor = dividerColor,
+                                    accentColor = accentColor,
+                                    mutedColor = mutedColor,
+                                )
+                            }
+                            .testTag("editor_body_input"),
+                    )
+                }
+            }
+
+            if (state.tables.isNotEmpty()) {
+                TableBlockList(
+                    tables = state.tables,
+                    fontFamily = activeFontFamily,
+                    onCellChange = vm::updateTableCell,
+                    onAddRow = vm::addTableRow,
+                    onRemoveRow = vm::removeTableRow,
+                    onAddCol = vm::addTableColumn,
+                    onRemoveCol = vm::removeTableColumn,
+                    onToggleHeader = vm::toggleTableHeader,
+                    onDeleteTable = vm::removeTable,
                 )
             }
 
@@ -247,10 +730,114 @@ fun EditorScreen(
             val reminderAt = state.reminderAt
             if (reminderAt != null) {
                 Spacer(Modifier.height(10.dp))
-                ReminderLine(reminderAt = reminderAt)
+                ReminderBadge(
+                    reminderAt = reminderAt,
+                    repeatMode = state.reminderRepeat,
+                    onClick = { showReminderDialog = true },
+                )
             }
 
-            Spacer(Modifier.height(48.dp))
+            Spacer(Modifier.height(36.dp))
+        }
+    }
+
+    if (showFormatRibbon) {
+        FormatRibbonSheet(
+            typingStyle = state.typingStyle,
+            currentParagraph = currentParagraphStyle,
+            stats = stats,
+            hasCopiedFormat = state.copiedStyle != null,
+            onDismiss = { showFormatRibbon = false },
+            onBold = { vm.toggleBold(bodyField.selection.start, bodyField.selection.end) },
+            onItalic = { vm.toggleItalic(bodyField.selection.start, bodyField.selection.end) },
+            onUnderline = { vm.toggleUnderline(bodyField.selection.start, bodyField.selection.end) },
+            onStrike = { vm.toggleStrike(bodyField.selection.start, bodyField.selection.end) },
+            onCode = { vm.toggleCode(bodyField.selection.start, bodyField.selection.end) },
+            onSuperscript = { vm.toggleSuperscript(bodyField.selection.start, bodyField.selection.end) },
+            onSubscript = { vm.toggleSubscript(bodyField.selection.start, bodyField.selection.end) },
+            onSizeScale = { s -> vm.setFontSizeScale(s, bodyField.selection.start, bodyField.selection.end) },
+            onSpanFont = { fk -> vm.setSpanFontKey(fk, bodyField.selection.start, bodyField.selection.end) },
+            onLetterSpacing = { ls -> vm.setLetterSpacing(ls, bodyField.selection.start, bodyField.selection.end) },
+            onCaseTransform = { mode ->
+                applyEditResult(vm.transformCase(mode, bodyField.selection.start, bodyField.selection.end, locale))
+            },
+            onTextColor = { c -> vm.setTextColor(c, bodyField.selection.start, bodyField.selection.end) },
+            onHighlightColor = { h -> vm.setHighlightColor(h, bodyField.selection.start, bodyField.selection.end) },
+            onApplyPreset = { block, scale, bold, italic, color ->
+                vm.applyQuickStylePreset(
+                    blockType = block,
+                    sizeScale = scale,
+                    bold = bold,
+                    italic = italic,
+                    textColor = color,
+                    selStart = bodyField.selection.start,
+                    selEnd = bodyField.selection.end,
+                )
+            },
+            onAlign = { a -> vm.setAlignment(a, bodyField.selection.start, bodyField.selection.end) },
+            onIndent = { d -> vm.changeIndent(d, bodyField.selection.start, bodyField.selection.end) },
+            onLineSpacing = { sp -> vm.setLineSpacing(sp, bodyField.selection.start, bodyField.selection.end) },
+            onBlockType = { b -> vm.toggleBlockType(b, bodyField.selection.start, bodyField.selection.end) },
+            onParagraphShading = { sc -> vm.setParagraphShading(sc, bodyField.selection.start, bodyField.selection.end) },
+            onParagraphBorder = { bc -> vm.setParagraphLeftBorder(bc, bodyField.selection.start, bodyField.selection.end) },
+            onDivider = { applyEditResult(vm.insertDivider(bodyField.selection.start)) },
+            onInsertSnippet = { snippet ->
+                applyEditResult(vm.insertSnippet(snippet, bodyField.selection.start, bodyField.selection.end))
+            },
+            onCopyFormat = { vm.copyFormat(bodyField.selection.start, bodyField.selection.end) },
+            onOpenFind = { showFindBar = true },
+            onClearSelectionFormat = { vm.clearFormatting(bodyField.selection.start, bodyField.selection.end) },
+            onClearAllFormat = vm::clearAllFormatting,
+        )
+    }
+
+    if (showColorSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showColorSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            ColorPickerGrid(
+                selected = state.color,
+                onSelect = { color ->
+                    vm.setColor(color)
+                    showColorSheet = false
+                },
+            )
+        }
+    }
+
+    if (showFontSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showFontSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.editor_font_sheet_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(10.dp))
+                FontPickerList(
+                    selected = state.noteFont,
+                    showSystemDefaultOption = true,
+                    onSelectDefault = {
+                        vm.setFontKey("")
+                        showFontSheet = false
+                    },
+                    onSelect = { font ->
+                        vm.setFontKey(font.name)
+                        showFontSheet = false
+                    },
+                    modifier = Modifier.height(420.dp),
+                )
+            }
         }
     }
 
@@ -267,50 +854,468 @@ fun EditorScreen(
     if (showReminderDialog) {
         ReminderDialog(
             current = state.reminderAt,
+            currentRepeat = state.reminderRepeat,
             onDismiss = { showReminderDialog = false },
-            onPick = { millis ->
-                vm.setReminder(millis)
+            onPick = { millis, repeat ->
+                vm.setReminder(millis, repeat)
                 if (millis != null) ensureNotificationPermission(notificationPermission)
                 showReminderDialog = false
             },
         )
     }
-}
 
-/** Xem trước Markdown: chỉ SpanStyle trên AnnotatedString, không WebView/HTML. */
-@Composable
-private fun MarkdownPreview(body: String) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-    ) {
-        Text(
-            text = markdownToAnnotatedString(
-                source = body,
-                codeBackground = MaterialTheme.colorScheme.surface,
-            ),
-            modifier = Modifier.padding(14.dp),
-            style = MaterialTheme.typography.bodyLarge,
+    if (showNotebookDialog) {
+        NotebookDialog(
+            current = state.notebook,
+            existingNotebooks = existingNotebooks,
+            onDismiss = { showNotebookDialog = false },
+            onSelect = { nb ->
+                vm.setNotebook(nb)
+                showNotebookDialog = false
+            },
+        )
+    }
+
+    if (showDrawingDialog) {
+        DrawingDialog(
+            paperBackground = canvasColor,
+            onDismiss = { showDrawingDialog = false },
+            onSave = { bitmap ->
+                showDrawingDialog = false
+                scope.launch {
+                    val saved = withContext(Dispatchers.IO) {
+                        val att = AttachmentStorage.saveDrawing(context, bitmap)
+                        bitmap.recycle()
+                        att
+                    }
+                    if (saved != null) vm.addAttachment(saved)
+                }
+            },
+        )
+    }
+
+    if (showHistorySheet) {
+        RevisionHistorySheet(
+            revisions = revisions,
+            onDismiss = { showHistorySheet = false },
+            onRestore = { rev ->
+                vm.restoreRevision(rev)
+                showHistorySheet = false
+            },
+        )
+    }
+
+    if (showSaveTemplateDialog) {
+        SaveTemplateDialog(
+            initialName = state.title,
+            onDismiss = { showSaveTemplateDialog = false },
+            onSave = { name ->
+                vm.saveAsTemplate(name)
+                showSaveTemplateDialog = false
+            },
+        )
+    }
+
+    if (showExportSheet) {
+        val shareTitle = stringResource(R.string.editor_export_title)
+        val exportErr = stringResource(R.string.editor_export_error)
+        val cardBgInt = canvasColor.toArgb()
+        val cardFgInt = MaterialTheme.colorScheme.onSurface.toArgb()
+        ExportSheet(
+            onDismiss = { showExportSheet = false },
+            onExportPdf = {
+                showExportSheet = false
+                scope.launch {
+                    val file = withContext(Dispatchers.IO) {
+                        NoteExporter.exportPdf(
+                            context, state.title, state.richDoc, state.isChecklist, state.items, state.tables,
+                        )
+                    }
+                    if (file != null) NoteExporter.shareFile(context, file, "application/pdf", shareTitle)
+                    else Toast.makeText(context, exportErr, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onExportPng = {
+                showExportSheet = false
+                scope.launch {
+                    val file = withContext(Dispatchers.IO) {
+                        NoteExporter.exportPngCard(
+                            context, state.title, state.richDoc, state.isChecklist, state.items, state.tables,
+                            backgroundColor = cardBgInt, textColor = cardFgInt,
+                        )
+                    }
+                    if (file != null) NoteExporter.shareFile(context, file, "image/png", shareTitle)
+                    else Toast.makeText(context, exportErr, Toast.LENGTH_SHORT).show()
+                }
+            },
+            onExportMarkdown = {
+                showExportSheet = false
+                val md = NoteExportFormatter.toMarkdown(
+                    state.title, state.richDoc, state.isChecklist, state.items, state.tables,
+                )
+                scope.launch {
+                    val file = withContext(Dispatchers.IO) {
+                        NoteExporter.exportTextFile(context, state.title, md, "md")
+                    }
+                    if (file != null) NoteExporter.shareFile(context, file, "text/markdown", shareTitle)
+                    else NoteExporter.sharePlainText(context, md, shareTitle)
+                }
+            },
+            onExportTxt = {
+                showExportSheet = false
+                val txt = NoteExportFormatter.toPlainText(
+                    state.title, state.richDoc, state.isChecklist, state.items, state.tables,
+                )
+                NoteExporter.sharePlainText(context, txt, shareTitle)
+            },
         )
     }
 }
 
+private fun DrawScope.drawParagraphDecorators(
+    doc: RichDocument,
+    layout: TextLayoutResult,
+    textMeasurer: TextMeasurer,
+    textColors: List<Color>,
+    shadingColors: List<Color>,
+    quoteBarColor: Color,
+    calloutFill: Color,
+    codeBg: Color,
+    dividerColor: Color,
+    accentColor: Color,
+    mutedColor: Color,
+) {
+    val text = doc.text
+    var pIdx = 0
+    var pStart = 0
+    val markerStyle = TextStyle(
+        fontSize = 14.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = accentColor,
+    )
+    while (pStart <= text.length) {
+        val nl = text.indexOf('\n', pStart)
+        val pEnd = if (nl < 0) text.length else nl
+        val pStyle = doc.paragraphStyleAt(pIdx)
+
+        if (pStart <= layout.layoutInput.text.length) {
+            val safeStart = pStart.coerceIn(0, layout.layoutInput.text.length)
+            val safeEnd = pEnd.coerceIn(safeStart, layout.layoutInput.text.length)
+            val lineStartIdx = layout.getLineForOffset(safeStart)
+            val lineEndIdx = layout.getLineForOffset(safeEnd)
+            val top = layout.getLineTop(lineStartIdx)
+            val bottom = layout.getLineBottom(lineEndIdx)
+            val height = (bottom - top).coerceAtLeast(18f)
+            val indentPx = (pStyle.indent * 20).dp.toPx()
+
+            // 1. Tô nền đoạn (Shading kiểu Paint Bucket của Word)
+            if (pStyle.shadingColor > 0) {
+                val fill = shadingColors.getOrNull(pStyle.shadingColor) ?: Color.Transparent
+                if (fill != Color.Transparent) {
+                    drawRoundRect(
+                        color = fill,
+                        topLeft = Offset(indentPx - 4.dp.toPx(), top),
+                        size = Size((size.width - indentPx + 8.dp.toPx()).coerceAtLeast(0f), height),
+                        cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+                    )
+                }
+            }
+
+            // 2. Viền trái nhấn màu (Borders kiểu Word)
+            if (pStyle.leftBorderColor > 0) {
+                val border = textColors.getOrNull(pStyle.leftBorderColor)?.takeIf { it != Color.Unspecified }
+                    ?: accentColor
+                drawRoundRect(
+                    color = border,
+                    topLeft = Offset(indentPx, top + 2.dp.toPx()),
+                    size = Size(3.dp.toPx(), height - 4.dp.toPx()),
+                    cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx()),
+                )
+            }
+
+            // 3. Trang trí theo loại khối đoạn văn
+            when (pStyle.blockType) {
+                RichBlockType.QUOTE -> {
+                    drawRoundRect(
+                        color = quoteBarColor,
+                        topLeft = Offset(indentPx, top + 2.dp.toPx()),
+                        size = Size(3.dp.toPx(), height - 4.dp.toPx()),
+                        cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx()),
+                    )
+                }
+                RichBlockType.CALLOUT_NOTE,
+                RichBlockType.CALLOUT_TIP,
+                RichBlockType.CALLOUT_WARN -> {
+                    drawRoundRect(
+                        color = calloutFill,
+                        topLeft = Offset(indentPx - 4.dp.toPx(), top),
+                        size = Size((size.width - indentPx + 8.dp.toPx()).coerceAtLeast(0f), height),
+                        cornerRadius = CornerRadius(8.dp.toPx(), 8.dp.toPx()),
+                    )
+                    drawRoundRect(
+                        color = accentColor,
+                        topLeft = Offset(indentPx - 4.dp.toPx(), top + 2.dp.toPx()),
+                        size = Size(3.dp.toPx(), height - 4.dp.toPx()),
+                        cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx()),
+                    )
+                }
+                RichBlockType.CODE_BLOCK -> {
+                    drawRoundRect(
+                        color = codeBg,
+                        topLeft = Offset(indentPx - 4.dp.toPx(), top),
+                        size = Size((size.width - indentPx + 8.dp.toPx()).coerceAtLeast(0f), height),
+                        cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+                    )
+                }
+                RichBlockType.DIVIDER -> {
+                    val midY = (top + bottom) / 2f
+                    drawLine(
+                        color = dividerColor,
+                        start = Offset(0f, midY),
+                        end = Offset(size.width, midY),
+                        strokeWidth = 1.5.dp.toPx(),
+                    )
+                }
+                RichBlockType.BULLET -> {
+                    val cx = indentPx + 6.dp.toPx()
+                    val cy = top + 12.dp.toPx()
+                    if (pStyle.indent % 2 == 1) {
+                        drawCircle(
+                            color = accentColor,
+                            radius = 2.6.dp.toPx(),
+                            center = Offset(cx, cy),
+                            style = Stroke(width = 1.4.dp.toPx()),
+                        )
+                    } else {
+                        drawCircle(
+                            color = accentColor,
+                            radius = 2.6.dp.toPx(),
+                            center = Offset(cx, cy),
+                        )
+                    }
+                }
+                RichBlockType.NUMBERED -> {
+                    val num = RichEditorEngine.numberedIndexAt(doc, pIdx)
+                    val measured = textMeasurer.measure("$num.", style = markerStyle)
+                    drawText(
+                        textLayoutResult = measured,
+                        topLeft = Offset(indentPx, top + 3.dp.toPx()),
+                    )
+                }
+                RichBlockType.CHECK_OFF -> {
+                    val boxSize = 15.dp.toPx()
+                    drawRoundRect(
+                        color = mutedColor,
+                        topLeft = Offset(indentPx + 2.dp.toPx(), top + 4.dp.toPx()),
+                        size = Size(boxSize, boxSize),
+                        cornerRadius = CornerRadius(3.5.dp.toPx(), 3.5.dp.toPx()),
+                        style = Stroke(width = 1.6.dp.toPx()),
+                    )
+                }
+                RichBlockType.CHECK_ON -> {
+                    val bx = indentPx + 2.dp.toPx()
+                    val by = top + 4.dp.toPx()
+                    val boxSize = 15.dp.toPx()
+                    drawRoundRect(
+                        color = accentColor,
+                        topLeft = Offset(bx, by),
+                        size = Size(boxSize, boxSize),
+                        cornerRadius = CornerRadius(3.5.dp.toPx(), 3.5.dp.toPx()),
+                    )
+                    val checkPath = Path().apply {
+                        moveTo(bx + boxSize * 0.24f, by + boxSize * 0.52f)
+                        lineTo(bx + boxSize * 0.44f, by + boxSize * 0.72f)
+                        lineTo(bx + boxSize * 0.78f, by + boxSize * 0.30f)
+                    }
+                    drawPath(
+                        path = checkPath,
+                        color = Color.White,
+                        style = Stroke(
+                            width = 2.dp.toPx(),
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round,
+                        ),
+                    )
+                }
+                RichBlockType.BODY,
+                RichBlockType.H1,
+                RichBlockType.H2,
+                RichBlockType.H3 -> Unit
+            }
+        }
+        if (nl < 0) break
+        pStart = nl + 1
+        pIdx++
+    }
+}
+
 @Composable
-private fun ReminderLine(reminderAt: Long) {
+private fun EditorQuickMetaRow(
+    fontLabel: String,
+    notebook: String,
+    colorIndex: Int,
+    wordCount: Int,
+    showStats: Boolean,
+    onPickFont: () -> Unit,
+    onPickColor: () -> Unit,
+    onPickNotebook: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Surface(
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .clickable(onClick = onPickFont)
+                .testTag("pick_font_button"),
+            shape = RoundedCornerShape(999.dp),
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Default.FontDownload,
+                    contentDescription = null,
+                    modifier = Modifier.size(15.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    text = fontLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        Surface(
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .clickable(onClick = onPickColor)
+                .testTag("pick_color_button"),
+            shape = RoundedCornerShape(999.dp),
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(14.dp)
+                        .clip(CircleShape)
+                        .background(noteContainerColor(colorIndex)),
+                ) {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        shape = CircleShape,
+                        color = Color.Transparent,
+                        border = BorderStroke(1.dp, noteBorderColor(colorIndex)),
+                    ) {}
+                }
+                Spacer(Modifier.width(5.dp))
+                Icon(
+                    Icons.Default.Palette,
+                    contentDescription = stringResource(R.string.editor_color_sheet_title),
+                    modifier = Modifier.size(15.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        if (notebook.isNotBlank()) {
+            Surface(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable(onClick = onPickNotebook),
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Default.FolderOpen,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = notebook,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.weight(1f))
+
+        if (showStats) {
+            Text(
+                text = stringResource(R.string.editor_word_count, wordCount),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReminderBadge(
+    reminderAt: Long,
+    repeatMode: RepeatMode = RepeatMode.NONE,
+    onClick: () -> Unit,
+) {
     val configuration = LocalConfiguration.current
     val locale = configuration.locales[0]
     val formatted = formatTime(reminderAt, locale)
-    val text = if (reminderAt <= System.currentTimeMillis()) {
+    val base = if (reminderAt <= System.currentTimeMillis()) {
         stringResource(R.string.editor_reminder_passed, formatted)
     } else {
         formatted
     }
-    Text(
-        text = stringResource(R.string.editor_reminder_line, text),
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-    )
+    val text = if (repeatMode != RepeatMode.NONE) {
+        "$base • ${repeatModeLabel(repeatMode)}"
+    } else {
+        base
+    }
+    Surface(
+        modifier = Modifier
+            .clip(RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(999.dp),
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Default.Notifications,
+                contentDescription = null,
+                modifier = Modifier.size(15.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = stringResource(R.string.editor_reminder_line, text),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
+    }
 }
 
 private fun ensureNotificationPermission(

@@ -12,17 +12,53 @@ import com.an.notes.core.common.text.SearchKey
  */
 object NotesMigrations {
 
-    /**
-     * v1 -> v2: thêm cột `searchKey` (khoá tìm kiếm không dấu) và dựng lại giá trị
-     * cho các ghi chú đã có.
-     *
-     * Việc dựng lại làm trong Kotlin (không phải SQL) vì cần chuẩn hoá Unicode
-     * (bỏ dấu tiếng Việt) — SQLite không làm được việc đó một cách tin cậy.
-     */
     val MIGRATION_1_2 = object : Migration(1, 2) {
         override fun migrate(db: SupportSQLiteDatabase) {
             db.execSQL("ALTER TABLE notes ADD COLUMN searchKey TEXT NOT NULL DEFAULT ''")
             backfillSearchKeys(db)
+        }
+    }
+
+    val MIGRATION_2_3 = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE notes ADD COLUMN fontKey TEXT NOT NULL DEFAULT ''")
+        }
+    }
+
+    /** v3 -> v4: sổ tay, đính kèm cục bộ, bảng kẻ ô, nhắc hẹn lặp, lịch sử phiên bản & mẫu ghi chú. */
+    val MIGRATION_3_4 = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE notes ADD COLUMN notebook TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE notes ADD COLUMN attachmentsJson TEXT NOT NULL DEFAULT '[]'")
+            db.execSQL("ALTER TABLE notes ADD COLUMN tablesJson TEXT NOT NULL DEFAULT '[]'")
+            db.execSQL("ALTER TABLE notes ADD COLUMN reminderRepeat TEXT NOT NULL DEFAULT 'NONE'")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `note_revisions` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`noteId` INTEGER NOT NULL, " +
+                    "`title` TEXT NOT NULL DEFAULT '', " +
+                    "`body` TEXT NOT NULL DEFAULT '', " +
+                    "`checklist` TEXT NOT NULL DEFAULT '[]', " +
+                    "`tablesJson` TEXT NOT NULL DEFAULT '[]', " +
+                    "`createdAt` INTEGER NOT NULL, " +
+                    "FOREIGN KEY(`noteId`) REFERENCES `notes`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_note_revisions_noteId` ON `note_revisions` (`noteId`)")
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_note_revisions_createdAt` ON `note_revisions` (`createdAt`)")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `note_templates` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`name` TEXT NOT NULL, " +
+                    "`title` TEXT NOT NULL DEFAULT '', " +
+                    "`body` TEXT NOT NULL DEFAULT '', " +
+                    "`type` TEXT NOT NULL DEFAULT 'text', " +
+                    "`checklist` TEXT NOT NULL DEFAULT '[]', " +
+                    "`tablesJson` TEXT NOT NULL DEFAULT '[]', " +
+                    "`color` INTEGER NOT NULL DEFAULT 0, " +
+                    "`fontKey` TEXT NOT NULL DEFAULT '', " +
+                    "`createdAt` INTEGER NOT NULL)",
+            )
+            db.execSQL("CREATE INDEX IF NOT EXISTS `index_note_templates_createdAt` ON `note_templates` (`createdAt`)")
         }
     }
 

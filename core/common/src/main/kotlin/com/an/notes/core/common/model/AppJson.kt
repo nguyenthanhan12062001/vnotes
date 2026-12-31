@@ -26,6 +26,20 @@ object AppJson {
     fun encodeChecklist(items: List<ChecklistItem>): String =
         json.encodeToString(items.take(Sanitizer.MAX_CHECKLIST_ITEMS))
 
+    fun decodeAttachments(raw: String?): List<NoteAttachment> =
+        if (raw.isNullOrBlank()) emptyList()
+        else runCatching { json.decodeFromString<List<NoteAttachment>>(raw) }.getOrDefault(emptyList())
+
+    fun encodeAttachments(items: List<NoteAttachment>): String =
+        json.encodeToString(items.take(MAX_ATTACHMENTS))
+
+    fun decodeTables(raw: String?): List<NoteTable> =
+        if (raw.isNullOrBlank()) emptyList()
+        else runCatching { json.decodeFromString<List<NoteTable>>(raw) }.getOrDefault(emptyList())
+
+    fun encodeTables(tables: List<NoteTable>): String =
+        json.encodeToString(tables.take(MAX_TABLES))
+
     fun decodeSecret(raw: String?): SecretContent? =
         if (raw.isNullOrBlank()) null
         else runCatching { json.decodeFromString<SecretContent>(raw) }.getOrNull()
@@ -36,4 +50,7 @@ object AppJson {
 
     fun decodePayload(raw: String): ExportPayload? =
         runCatching { json.decodeFromString<ExportPayload>(raw) }.getOrNull()
+
+    const val MAX_ATTACHMENTS = 30
+    const val MAX_TABLES = 10
 }

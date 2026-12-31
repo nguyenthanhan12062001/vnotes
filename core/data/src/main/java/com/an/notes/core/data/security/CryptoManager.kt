@@ -16,9 +16,11 @@ import javax.crypto.spec.GCMParameterSpec
  * Định dạng ciphertext: `v1:<base64(iv)>:<base64(ciphertext||tag)>`
  * IV luôn sinh ngẫu nhiên cho mỗi lần mã hoá (setRandomizedEncryptionRequired).
  */
-class CryptoManager {
+open class CryptoManager {
 
-    private val keyStore: KeyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
+    private val keyStore: KeyStore by lazy {
+        KeyStore.getInstance(KEYSTORE).apply { load(null) }
+    }
 
     private fun secretKey(): SecretKey {
         (keyStore.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
@@ -39,7 +41,7 @@ class CryptoManager {
         return generator.generateKey()
     }
 
-    fun encrypt(plain: String): String {
+    open fun encrypt(plain: String): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
         val iv = cipher.iv
@@ -54,7 +56,7 @@ class CryptoManager {
     }
 
     /** Trả về null nếu payload hỏng / bị sửa / không giải mã được. */
-    fun decrypt(payload: String): String? = runCatching {
+    open fun decrypt(payload: String): String? = runCatching {
         val parts = payload.split(SEPARATOR)
         require(parts.size == 3 && parts[0] == VERSION) { "bad payload" }
         val iv = Base64.decode(parts[1], Base64.NO_WRAP)

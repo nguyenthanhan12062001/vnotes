@@ -1,11 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="notes_new">Ghi chú mới</string>
+    <string name="notes_new_checklist">Tạo danh sách việc làm</string>
+    <string name="notes_new_formatted">Tạo ghi chú định dạng</string>
 
-    <string name="notes_search_hint">Tìm ghi chú</string>
+    <string name="notes_search_hint">Tìm kiếm ghi chú</string>
     <string name="notes_search_clear">Xoá tìm kiếm</string>
 
-    <string name="notes_filter_active">Đang dùng</string>
+    <string name="notes_section_pinned">Đã ghim</string>
+    <string name="notes_section_others">Khác</string>
+
+    <string name="notes_filter_active">Ghi chú</string>
     <string name="notes_filter_archived">Lưu trữ</string>
     <string name="notes_filter_trash">Thùng rác (%1$d)</string>
     <string name="notes_filter_favorites">Yêu thích</string>
@@ -16,18 +21,20 @@
     <string name="notes_sort_created_desc">Tạo gần đây</string>
     <string name="notes_sort_title_asc">Tiêu đề A-Z</string>
 
-    <string name="notes_empty_search">Không tìm thấy ghi chú phù hợp.</string>
-    <string name="notes_empty_trash_hint">Thùng rác trống.</string>
-    <string name="notes_empty_archived">Chưa có ghi chú nào được lưu trữ.</string>
-    <string name="notes_empty_all">Chưa có ghi chú nào. Nhấn \"Ghi chú mới\" để bắt đầu.</string>
+    <string name="notes_empty_search">Không tìm thấy ghi chú phù hợp</string>
+    <string name="notes_empty_trash_hint">Thùng rác trống</string>
+    <string name="notes_empty_archived">Chưa có ghi chú nào được lưu trữ</string>
+    <string name="notes_empty_all">Ghi chú của bạn sẽ xuất hiện ở đây</string>
+    <string name="notes_empty_subtitle">Nhấn nút + để ghi lại ý tưởng với nhiều phông chữ Việt &amp; định dạng kiểu Word.</string>
 
     <string name="notes_cd_empty_trash">Dọn thùng rác</string>
+    <string name="notes_cd_toggle_layout">Chuyển lưới hoặc danh sách</string>
     <string name="notes_cd_locked">Đã khoá</string>
     <string name="notes_cd_pinned">Đã ghim</string>
     <string name="notes_cd_favorite">Yêu thích</string>
     <string name="notes_cd_reminder">Có nhắc hẹn</string>
 
-    <string name="notes_checklist_progress">%1$d/%2$d mục</string>
+    <string name="notes_checklist_progress">%1$d/%2$d</string>
 
     <string name="notes_sheet_pin">Ghim lên đầu</string>
     <string name="notes_sheet_unpin">Bỏ ghim</string>
@@ -38,4 +45,21 @@
     <string name="notes_sheet_trash">Chuyển vào thùng rác</string>
     <string name="notes_sheet_restore">Khôi phục</string>
     <string name="notes_sheet_delete_forever">Xoá vĩnh viễn</string>
+    <string name="notes_sheet_notebook">Chuyển vào sổ tay</string>
+    <string name="notes_sheet_select">Chọn nhiều ghi chú</string>
+
+    <string name="notes_filter_reminders">Nhắc hẹn</string>
+    <string name="notes_filter_locked">Đã khoá</string>
+    <string name="notes_filter_color">Màu</string>
+
+    <string name="notes_selected_count">Đã chọn %1$d</string>
+    <string name="notes_select_all">Chọn tất cả</string>
+    <string name="notes_batch_color">Đổi màu</string>
+
+    <string name="notes_notebook_dialog_title">Chuyển vào sổ tay</string>
+    <string name="notes_notebook_hint">Tên sổ tay (để trống để bỏ gán)</string>
+
+    <string name="notes_templates_title">Mẫu ghi chú</string>
+    <string name="notes_templates_empty">Chưa có mẫu nào. Mở một ghi chú và chọn “Lưu làm mẫu” trong menu.</string>
+    <string name="notes_template_delete">Xoá mẫu</string>
 </resources>

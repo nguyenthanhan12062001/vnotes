@@ -4,8 +4,14 @@
     <string name="editor_title_edit">Chỉnh sửa</string>
 
     <string name="editor_title_hint">Tiêu đề</string>
-    <string name="editor_body_hint">Nội dung... (dùng thanh công cụ hoặc gõ #, **đậm**, *nghiêng*, - [ ] todo)</string>
-    <string name="editor_cd_toggle_preview">Bật/tắt xem trước Markdown</string>
+    <string name="editor_body_hint">Bắt đầu viết… dùng thanh công cụ kiểu Word bên dưới để tô sáng, đổi màu chữ, căn lề hoặc chọn phông viết tay.</string>
+    <string name="editor_cd_toggle_preview">Bật/tắt chế độ xem trước</string>
+    <string name="editor_cd_undo">Hoàn tác</string>
+    <string name="editor_cd_redo">Làm lại</string>
+
+    <string name="editor_color_sheet_title">Màu ghi chú</string>
+    <string name="editor_font_sheet_title">Phông chữ ghi chú</string>
+    <string name="editor_word_count">%1$d từ</string>
 
     <string name="editor_menu_pin">Ghim lên đầu</string>
     <string name="editor_menu_unpin">Bỏ ghim</string>
@@ -34,11 +40,20 @@
     <string name="editor_error_decrypt">Không giải mã được ghi chú này trên thiết bị hiện tại.</string>
     <string name="editor_error_save">Không lưu được ghi chú.</string>
 
+    <string name="editor_format_size_panel">Tiêu đề &amp; cỡ chữ</string>
+    <string name="editor_format_paragraph_panel">Căn lề &amp; khối</string>
+    <string name="editor_format_text_color">Màu chữ</string>
+    <string name="editor_format_highlight">Tô sáng</string>
     <string name="editor_format_h1">Tiêu đề cấp 1</string>
     <string name="editor_format_h2">Tiêu đề cấp 2</string>
     <string name="editor_format_h3">Tiêu đề cấp 3</string>
+    <string name="editor_size_small">Nhỏ</string>
+    <string name="editor_size_normal">Thường</string>
+    <string name="editor_size_large">Lớn</string>
+    <string name="editor_size_xl">Rất lớn</string>
     <string name="editor_format_bold">Đậm</string>
     <string name="editor_format_italic">Nghiêng</string>
+    <string name="editor_format_underline">Gạch chân</string>
     <string name="editor_format_strike">Gạch ngang</string>
     <string name="editor_format_code">Code</string>
     <string name="editor_format_quote">Trích dẫn</string>
@@ -46,11 +61,96 @@
     <string name="editor_format_numbered">Danh sách số</string>
     <string name="editor_format_checkbox">Mục cần làm</string>
     <string name="editor_format_divider">Đường kẻ ngang</string>
+    <string name="editor_format_clear">Xoá định dạng</string>
+    <string name="editor_align_left">Căn trái</string>
+    <string name="editor_align_center">Căn giữa</string>
+    <string name="editor_align_right">Căn phải</string>
+    <string name="editor_align_justify">Căn đều</string>
+    <string name="editor_indent_increase">Tăng thụt lề</string>
+    <string name="editor_indent_decrease">Giảm thụt lề</string>
+    <string name="editor_callout_note">Ghi chú</string>
+    <string name="editor_callout_tip">Mẹo</string>
+    <string name="editor_callout_warn">Cảnh báo</string>
+    <string name="editor_code_block">Khối code</string>
+
+    <string name="editor_ribbon_open">Mở bảng định dạng đầy đủ</string>
+    <string name="editor_ribbon_tab_text">Kiểu chữ</string>
+    <string name="editor_ribbon_tab_paragraph">Đoạn văn</string>
+    <string name="editor_ribbon_tab_insert">Chèn</string>
+    <string name="editor_ribbon_tab_tools">Công cụ</string>
+
+    <string name="editor_ribbon_styles">Bộ sưu tập kiểu</string>
+    <string name="editor_style_normal">Thường</string>
+    <string name="editor_style_title">Tiêu đề</string>
+    <string name="editor_style_subtitle">Phụ đề</string>
+    <string name="editor_style_quote">Trích dẫn</string>
+    <string name="editor_style_emphasis">Nhấn mạnh</string>
+
+    <string name="editor_ribbon_font_size">Cỡ chữ</string>
+    <string name="editor_ribbon_font_pt">%1$d pt</string>
+    <string name="editor_ribbon_selection_font">Phông chữ cho đoạn chọn</string>
+    <string name="editor_ribbon_font_note_default">Theo ghi chú</string>
+    <string name="editor_format_superscript">Chỉ số trên (x²)</string>
+    <string name="editor_format_subscript">Chỉ số dưới (x₂)</string>
+
+    <string name="editor_ribbon_case">Đổi hoa / thường</string>
+    <string name="editor_case_upper">IN HOA</string>
+    <string name="editor_case_lower">chữ thường</string>
+    <string name="editor_case_title">Hoa Đầu Từ</string>
+    <string name="editor_case_sentence">Kiểu câu</string>
+
+    <string name="editor_ribbon_letter_spacing">Giãn ký tự</string>
+    <string name="editor_spacing_tight">Chặt</string>
+    <string name="editor_spacing_normal">Chuẩn</string>
+    <string name="editor_spacing_loose">Thoáng</string>
+    <string name="editor_spacing_wide">Rộng</string>
+
+    <string name="editor_ribbon_align">Căn lề</string>
+    <string name="editor_ribbon_indent">Thụt lề</string>
+    <string name="editor_ribbon_indent_level">Mức %1$d/%2$d</string>
+    <string name="editor_ribbon_line_spacing">Giãn dòng</string>
+    <string name="editor_ribbon_lists_blocks">Danh sách &amp; khối</string>
+    <string name="editor_ribbon_shading">Tô nền đoạn</string>
+    <string name="editor_ribbon_left_border">Viền nhấn bên trái</string>
+
+    <string name="editor_painter_label">Sao chép định dạng</string>
+    <string name="editor_painter_active_hint">Đã sao chép — bôi đen chữ rồi bấm Dán</string>
+    <string name="editor_painter_apply">Dán</string>
+    <string name="editor_painter_cancel">Huỷ</string>
+
+    <string name="editor_insert_date_time">Ngày &amp; giờ</string>
+    <string name="editor_insert_today">Hôm nay</string>
+    <string name="editor_insert_now">Giờ hiện tại</string>
+    <string name="editor_insert_full_datetime">Ngày &amp; giờ</string>
+    <string name="editor_insert_templates">Mẫu nội dung nhanh</string>
+    <string name="editor_template_meeting">Biên bản họp</string>
+    <string name="editor_template_daily">Kế hoạch ngày</string>
+    <string name="editor_template_table">Bảng 3 cột</string>
+    <string name="editor_insert_symbols">Ký hiệu đặc biệt</string>
+
+    <string name="editor_tools_stats">Thống kê tài liệu</string>
+    <string name="editor_tools_words">Từ</string>
+    <string name="editor_tools_chars">Ký tự</string>
+    <string name="editor_tools_paragraphs">Đoạn</string>
+    <string name="editor_tools_read_time">Thời gian đọc</string>
+    <string name="editor_tools_read_min">%1$d phút</string>
+    <string name="editor_tools_find_replace">Tìm &amp; thay thế</string>
+    <string name="editor_tools_clear_all">Xoá sạch mọi định dạng</string>
+    <string name="editor_tools_clear_all_desc">Giữ lại chữ thuần, bỏ toàn bộ style</string>
+    <string name="editor_tools_painter_desc">Chép kiểu chữ tại con trỏ để dán sang đoạn khác</string>
+
+    <string name="editor_find_hint">Tìm trong ghi chú…</string>
+    <string name="editor_replace_hint">Thay bằng…</string>
+    <string name="editor_find_count">%1$d/%2$d</string>
+    <string name="editor_find_none">0</string>
+    <string name="editor_replace_one">Thay</string>
+    <string name="editor_replace_all">Tất cả</string>
+    <string name="editor_replaced_toast">Đã thay thế %1$d kết quả</string>
 
     <string name="editor_checklist_item_hint">Nội dung mục</string>
     <string name="editor_checklist_add">Thêm mục</string>
     <string name="editor_checklist_remove">Xoá mục</string>
-    <string name="editor_checklist_done">%1$d/%2$d mục đã xong</string>
+    <string name="editor_checklist_done">%1$d/%2$d đã xong</string>
 
     <string name="editor_tag_add">Thêm thẻ</string>
     <string name="editor_tag_name">Tên thẻ</string>
@@ -66,4 +166,64 @@
     <string name="editor_reminder_tomorrow_8">08:00 ngày mai</string>
     <string name="editor_reminder_line">Nhắc hẹn: %1$s</string>
     <string name="editor_reminder_passed">%1$s (đã qua)</string>
+    <string name="editor_reminder_repeat_label">Lặp lại</string>
+    <string name="editor_repeat_none">Một lần</string>
+    <string name="editor_repeat_daily">Hằng ngày</string>
+    <string name="editor_repeat_weekly">Hằng tuần</string>
+    <string name="editor_repeat_monthly">Hằng tháng</string>
+
+    <string name="editor_menu_notebook">Chuyển vào sổ tay</string>
+    <string name="editor_menu_add_photo">Chèn ảnh</string>
+    <string name="editor_menu_add_drawing">Vẽ tay phác thảo</string>
+    <string name="editor_menu_record_audio">Ghi âm giọng nói</string>
+    <string name="editor_menu_insert_table">Chèn bảng tương tác</string>
+    <string name="editor_menu_history">Lịch sử phiên bản</string>
+    <string name="editor_menu_save_template">Lưu làm mẫu</string>
+    <string name="editor_menu_export">Xuất &amp; chia sẻ</string>
+
+    <string name="editor_notebook_title">Sổ tay</string>
+    <string name="editor_notebook_hint">Ví dụ: Công việc, Nhật ký, Học tập</string>
+    <string name="editor_notebook_clear">Bỏ gán</string>
+
+    <string name="editor_drawing_title">Bảng vẽ tay</string>
+    <string name="editor_drawing_save">Lưu</string>
+    <string name="editor_drawing_cancel">Đóng</string>
+    <string name="editor_drawing_clear">Xoá hết nét</string>
+    <string name="editor_drawing_pen">Bút</string>
+    <string name="editor_drawing_eraser">Tẩy</string>
+
+    <string name="editor_attach_photo">Ảnh đính kèm</string>
+    <string name="editor_attach_drawing">Bản vẽ đính kèm</string>
+    <string name="editor_attach_remove">Xoá tệp đính kèm</string>
+    <string name="editor_recording_label">Đang ghi âm… %1$s</string>
+    <string name="editor_recording_stop">Dừng và lưu</string>
+    <string name="editor_recording_error">Không thể bắt đầu ghi âm.</string>
+    <string name="editor_recording_perm_denied">Bạn chưa cấp quyền micro.</string>
+    <string name="editor_audio_label">Ghi âm • %1$s</string>
+    <string name="editor_audio_play">Phát ghi âm</string>
+    <string name="editor_audio_pause">Tạm dừng ghi âm</string>
+
+    <string name="editor_table_title">Bảng %1$d</string>
+    <string name="editor_table_header_row">Tiêu đề</string>
+    <string name="editor_table_delete">Xoá bảng</string>
+    <string name="editor_table_add_row">Dòng</string>
+    <string name="editor_table_remove_row">Dòng</string>
+    <string name="editor_table_add_col">Cột</string>
+    <string name="editor_table_remove_col">Cột</string>
+
+    <string name="editor_history_title">Lịch sử phiên bản</string>
+    <string name="editor_history_empty">Chưa có bản lưu cũ nào. App sẽ tự chụp lại mỗi khi bạn lưu thay đổi.</string>
+    <string name="editor_history_restore">Khôi phục</string>
+    <string name="editor_history_restored">Đã khôi phục phiên bản.</string>
+
+    <string name="editor_template_save_title">Lưu làm mẫu</string>
+    <string name="editor_template_name_hint">Tên mẫu ghi chú</string>
+    <string name="editor_template_saved">Đã lưu vào thư viện mẫu.</string>
+
+    <string name="editor_export_title">Xuất &amp; chia sẻ</string>
+    <string name="editor_export_pdf">Tài liệu PDF (.pdf)</string>
+    <string name="editor_export_png">Thẻ ảnh (.png)</string>
+    <string name="editor_export_markdown">Markdown (.md)</string>
+    <string name="editor_export_txt">Văn bản thuần (.txt)</string>
+    <string name="editor_export_error">Không xuất được ghi chú.</string>
 </resources>

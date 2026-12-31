@@ -6,14 +6,22 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [NoteEntity::class, TagEntity::class, NoteTagCrossRef::class],
-    version = 2,
+    entities = [
+        NoteEntity::class,
+        TagEntity::class,
+        NoteTagCrossRef::class,
+        NoteRevisionEntity::class,
+        NoteTemplateEntity::class,
+    ],
+    version = 4,
     exportSchema = true,
 )
 abstract class NotesDatabase : RoomDatabase() {
 
     abstract fun noteDao(): NoteDao
     abstract fun tagDao(): TagDao
+    abstract fun revisionDao(): NoteRevisionDao
+    abstract fun templateDao(): NoteTemplateDao
 
     companion object {
         private const val DB_NAME = "vnotes.db"
@@ -31,9 +39,11 @@ abstract class NotesDatabase : RoomDatabase() {
         /** Tách riêng để test (Robolectric) dùng cùng cấu hình migration với app. */
         fun build(context: Context, name: String = DB_NAME): NotesDatabase =
             Room.databaseBuilder(context.applicationContext, NotesDatabase::class.java, name)
-                // Không bật fallbackToDestructiveMigration: dữ liệu người dùng phải
-                // được migrate có kiểm soát khi tăng version.
-                .addMigrations(NotesMigrations.MIGRATION_1_2)
+                .addMigrations(
+                    NotesMigrations.MIGRATION_1_2,
+                    NotesMigrations.MIGRATION_2_3,
+                    NotesMigrations.MIGRATION_3_4,
+                )
                 .build()
     }
 }

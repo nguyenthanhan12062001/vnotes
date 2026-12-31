@@ -2,7 +2,9 @@ package com.an.notes.core.ui.locale
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.res.AssetManager
 import android.content.res.Configuration
+import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -16,22 +18,31 @@ import java.util.Locale
 /**
  * Activity đang host cây Compose.
  *
- * Vì [ProvideAppLocale] thay `LocalContext` bằng một Context đã override locale
- * (`createConfigurationContext` trả về `ContextImpl`, không phải Activity), code
- * UI không thể lấy Activity bằng `LocalContext.current as FragmentActivity`.
  * CompositionLocal này giữ lại Activity gốc để các màn hình cần Activity
- * (BiometricPrompt) vẫn hoạt động sau khi đổi ngôn ngữ.
+ * (BiometricPrompt, FLAG_SECURE) luôn truy cập được sau khi đổi ngôn ngữ.
  */
 val LocalHostActivity = staticCompositionLocalOf<FragmentActivity?> { null }
 
 /**
+ * ContextWrapper giữ nguyên chuỗi baseContext trỏ về Activity host (để
+ * `LocalActivityResultRegistryOwner`, `LocalOnBackPressedDispatcherOwner`,
+ * `Toast`, `PackageManager`, `ContentResolver` vẫn tìm thấy Activity),
+ * nhưng ghi đè `resources`/`assets` sang Context đã override locale.
+ */
+private class LocalizedContextWrapper(
+    base: Context,
+    private val localized: Context,
+) : ContextWrapper(base) {
+    override fun getResources(): Resources = localized.resources
+    override fun getAssets(): AssetManager = localized.assets
+}
+
+/**
  * Áp ngôn ngữ người dùng chọn cho toàn bộ cây Compose.
  *
- * Cách làm: tạo một Context đã override locale rồi cung cấp lại qua
- * LocalContext + LocalConfiguration. Vì `stringResource()` đọc
- * LocalContext.current.resources và phụ thuộc LocalConfiguration, mọi chuỗi
- * trong app (kể cả của thư viện) sẽ đổi ngôn ngữ ngay lập tức, không cần
- * khởi động lại Activity và không cần quyền gì thêm.
+ * Cách làm: tạo một Context đã override locale, bọc bằng [LocalizedContextWrapper]
+ * giữ nguyên chuỗi `ContextWrapper` về Activity gốc, rồi cung cấp qua
+ * `LocalContext` + `LocalConfiguration`.
  *
  * Không dùng appcompat/AppCompatDelegate để tránh thêm phụ thuộc và tránh việc
  * Activity bị recreate (đang có BiometricPrompt/FragmentActivity).
@@ -46,6 +57,13 @@ object AppLocale {
         val locale = localeFor(language) ?: return context
         return context.createConfigurationContext(configurationFor(context, locale))
     }
+
+    /** Bọc Context đã override locale nhưng vẫn giữ chuỗi ContextWrapper tới Activity. */
+    internal fun wrapContext(context: Context, configuration: Configuration): Context =
+        LocalizedContextWrapper(
+            base = context,
+            localized = context.createConfigurationContext(configuration),
+        )
 
     /** Dùng cho thành phần không phải Compose (notification, Worker, channel...). */
     fun string(context: Context, language: AppLanguage, id: Int): String =
@@ -92,7 +110,7 @@ fun ProvideAppLocale(language: AppLanguage, content: @Composable () -> Unit) {
         AppLocale.configurationFor(context, locale)
     }
     val localized = remember(language, context) {
-        context.createConfigurationContext(configuration)
+        AppLocale.wrapContext(context, configuration)
     }
     CompositionLocalProvider(
         LocalContext provides localized,

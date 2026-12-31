@@ -4,14 +4,21 @@
 
     <string name="action_back">Quay lại</string>
     <string name="action_cancel">Huỷ</string>
-    <string name="action_close">Đóng</string>
-    <string name="action_add">Thêm</string>
-    <string name="action_delete">Xoá</string>
     <string name="action_save">Lưu</string>
-    <string name="action_more">Tuỳ chọn khác</string>
+    <string name="action_add">Thêm</string>
+    <string name="action_close">Đóng</string>
+    <string name="action_more">Khác</string>
     <string name="action_settings">Cài đặt</string>
 
-    <string name="note_untitled">(Không có tiêu đề)</string>
-    <string name="note_locked_preview">Nội dung đã được mã hoá.</string>
-    <string name="note_color_selected">Màu đang chọn</string>
+    <string name="note_untitled">Không tiêu đề</string>
+    <string name="note_locked_preview">Ghi chú đã mã hoá — nhấn để mở khoá</string>
+    <string name="note_color_selected">Đang chọn màu này</string>
+
+    <string name="font_category_sans">Hiện đại (Sans-serif)</string>
+    <string name="font_category_serif">Sách báo (Serif)</string>
+    <string name="font_category_handwriting">Viết tay tiếng Việt</string>
+    <string name="font_category_mono">Lập trình (Mono)</string>
+    <string name="font_badge_handwriting">Viết tay</string>
+    <string name="font_use_app_default">Dùng phông mặc định của app</string>
+    <string name="font_preview_sample">Chào buổi sáng — Đẹp, rõ nét, viết tay tự nhiên</string>
 </resources>

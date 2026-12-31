@@ -15,6 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 
 /** Nhãn hiển thị của từng kiểu sắp xếp (resource id, dịch theo ngôn ngữ đang chọn). */
 fun SortMode.labelRes(): Int = when (this) {
@@ -36,6 +37,7 @@ fun SortMenu(
         FilterChip(
             selected = true,
             onClick = { expanded = true },
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(999.dp),
             label = {
                 Text(
                     text = stringResource(R.string.notes_sort_label, stringResource(current.labelRes())),
