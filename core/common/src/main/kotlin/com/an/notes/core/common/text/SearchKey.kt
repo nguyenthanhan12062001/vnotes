@@ -43,12 +43,37 @@ object SearchKey {
      * bao giờ đưa ciphertext vào chỉ mục tìm kiếm.
      */
     fun forNote(title: String, body: String, locked: Boolean): String =
+        forNote(title, body, locked, checklistJson = "[]", tablesJson = "[]", notebook = "")
+
+    fun forNote(
+        title: String,
+        body: String,
+        locked: Boolean,
+        checklistJson: String = "[]",
+        tablesJson: String = "[]",
+        notebook: String = "",
+    ): String {
         if (locked) {
-            normalize(title)
-        } else {
-            val plain = com.an.notes.core.common.rich.RichDocumentCodec.extractPlainText(body)
-            normalize("$title $plain")
+            return normalize("$title $notebook")
         }
+        val plain = com.an.notes.core.common.rich.RichDocumentCodec.extractPlainText(body)
+        val checklistText = if (checklistJson.length > 2) {
+            com.an.notes.core.common.model.AppJson.decodeChecklist(checklistJson)
+                .joinToString(" ") { it.text }
+        } else {
+            ""
+        }
+        val tablesText = if (tablesJson.length > 2) {
+            com.an.notes.core.common.model.AppJson.decodeTables(tablesJson)
+                .flatMap { it.rows }
+                .flatten()
+                .filter { it.isNotBlank() }
+                .joinToString(" ")
+        } else {
+            ""
+        }
+        return normalize("$title $notebook $plain $checklistText $tablesText")
+    }
 
     fun matches(noteKey: String, normalizedNeedle: String): Boolean =
         normalizedNeedle.isEmpty() || noteKey.contains(normalizedNeedle)

@@ -25,6 +25,36 @@ data class NoteAttachment(
     val label: String = "",
     val durationMs: Long = 0L,
     val createdAt: Long = 0L,
+    /** Dữ liệu biên độ sóng âm chuẩn hoá [0..1] cho bản ghi âm. */
+    val waveform: List<Float> = emptyList(),
+)
+
+/** Công cụ vẽ vector trong bảng phác thảo tay. */
+@Serializable
+enum class DrawingTool {
+    PEN, HIGHLIGHTER, ERASER, LINE, RECT, CIRCLE, ARROW
+}
+
+@Serializable
+data class DrawingPoint(
+    val x: Float,
+    val y: Float,
+)
+
+@Serializable
+data class DrawingStrokeData(
+    val points: List<DrawingPoint>,
+    val colorArgb: Int,
+    val widthPx: Float,
+    val tool: DrawingTool = DrawingTool.PEN,
+)
+
+@Serializable
+data class SavedDrawingData(
+    val canvasWidth: Int = 1080,
+    val canvasHeight: Int = 1280,
+    val backgroundColorArgb: Int = 0xFFFAF6EC.toInt(),
+    val strokes: List<DrawingStrokeData> = emptyList(),
 )
 
 /** Bảng kẻ ô tương tác thật bên trong ghi chú. */
@@ -64,6 +94,9 @@ data class ExportBackupNote(
     val color: Int = 0,
     val fontKey: String = "",
     val notebook: String = "",
+    val bookmarkColor: Int = 0,
+    val washiTape: Int = 0,
+    val sticker: String = "",
     val reminderRepeat: String = "NONE",
     val pinned: Boolean = false,
     val favorite: Boolean = false,

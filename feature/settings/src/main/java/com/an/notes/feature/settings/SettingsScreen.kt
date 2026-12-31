@@ -96,6 +96,7 @@ fun SettingsScreen(
     val appStyle by vm.appStyle.collectAsStateWithLifecycle()
     val paperPattern by vm.paperPattern.collectAsStateWithLifecycle()
     val appLockEnabled by vm.appLockEnabled.collectAsStateWithLifecycle()
+    val pageFlipSound by vm.pageFlipSound.collectAsStateWithLifecycle()
     val isDark = isSystemInDarkTheme()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -278,6 +279,13 @@ fun SettingsScreen(
                             }
                         }
                     }
+                    Spacer(Modifier.height(10.dp))
+                    SwitchRow(
+                        title = stringResource(R.string.settings_page_flip_sound),
+                        description = stringResource(R.string.settings_page_flip_sound_desc),
+                        checked = pageFlipSound,
+                        onCheckedChange = vm::setPageFlipSound,
+                    )
                 }
             }
 

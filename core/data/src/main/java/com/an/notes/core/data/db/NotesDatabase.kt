@@ -12,8 +12,9 @@ import androidx.room.RoomDatabase
         NoteTagCrossRef::class,
         NoteRevisionEntity::class,
         NoteTemplateEntity::class,
+        NotebookEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class NotesDatabase : RoomDatabase() {
@@ -22,6 +23,7 @@ abstract class NotesDatabase : RoomDatabase() {
     abstract fun tagDao(): TagDao
     abstract fun revisionDao(): NoteRevisionDao
     abstract fun templateDao(): NoteTemplateDao
+    abstract fun notebookDao(): NotebookDao
 
     companion object {
         private const val DB_NAME = "vnotes.db"
@@ -43,6 +45,7 @@ abstract class NotesDatabase : RoomDatabase() {
                     NotesMigrations.MIGRATION_1_2,
                     NotesMigrations.MIGRATION_2_3,
                     NotesMigrations.MIGRATION_3_4,
+                    NotesMigrations.MIGRATION_4_5,
                 )
                 .build()
     }

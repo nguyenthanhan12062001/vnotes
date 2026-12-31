@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,12 +24,21 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.TrendingFlat
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Brush
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CropSquare
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.FormatColorFill
+import androidx.compose.material.icons.filled.HorizontalRule
 import androidx.compose.material.icons.filled.LayersClear
+import androidx.compose.material.icons.filled.PanTool
+import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -49,11 +58,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -64,12 +76,22 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.an.notes.core.common.model.DrawingPoint
+import com.an.notes.core.common.model.DrawingStrokeData
+import com.an.notes.core.common.model.DrawingTool
+import com.an.notes.core.common.model.SavedDrawingData
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
 
 private data class DrawStroke(
     val points: List<Offset>,
     val color: Color,
     val widthPx: Float,
-    val isEraser: Boolean = false,
+    val tool: DrawingTool = DrawingTool.PEN,
 )
 
 private val BrushPalette = listOf(
@@ -78,24 +100,57 @@ private val BrushPalette = listOf(
     Color(0xFF1E56A0), // Xanh bút bi
     Color(0xFF1B7F5C), // Xanh lá
     Color(0xFFC27803), // Cam đất
+    Color(0xFFEAB308), // Vàng bút dạ quang
     Color(0xFF6D28D9), // Tím
     Color(0xFFBE185D), // Hồng đậm
     Color(0xFF64748B), // Xám bút chì
 )
 
-/** Bảng vẽ phác thảo tay 100% offline, xuất thành PNG lưu vào thư mục nội bộ. */
+/**
+ * Bảng vẽ phác thảo vector 100% offline:
+ * - Bút thường, Bút dạ quang (bán trong suốt), Tẩy.
+ * - Hình khối: Đường thẳng, Hình chữ nhật, Hình tròn, Mũi tên.
+ * - Phóng to / kéo canvas (Zoom & Pan).
+ * - Hoàn tác / Làm lại và lưu kèm dữ liệu vector để mở lại chỉnh sửa.
+ */
 @Composable
 fun DrawingDialog(
     paperBackground: Color = Color(0xFFFAF6EC),
+    initialDrawing: SavedDrawingData? = null,
     onDismiss: () -> Unit,
-    onSave: (Bitmap) -> Unit,
+    onSave: (Bitmap, SavedDrawingData) -> Unit,
 ) {
-    val strokes = remember { mutableStateListOf<DrawStroke>() }
+    val strokes = remember(initialDrawing) {
+        mutableStateListOf<DrawStroke>().apply {
+            initialDrawing?.strokes?.forEach { s ->
+                add(
+                    DrawStroke(
+                        points = s.points.map { Offset(it.x, it.y) },
+                        color = Color(s.colorArgb),
+                        widthPx = s.widthPx,
+                        tool = s.tool,
+                    ),
+                )
+            }
+        }
+    }
+    val redoStack = remember { mutableStateListOf<DrawStroke>() }
     var activePoints by remember { mutableStateOf<List<Offset>>(emptyList()) }
     var selectedColor by remember { mutableStateOf(BrushPalette.first()) }
     var brushWidth by remember { mutableFloatStateOf(7f) }
-    var eraserMode by remember { mutableStateOf(false) }
-    var canvasSize by remember { mutableStateOf(IntSize(1080, 1280)) }
+    var selectedTool by remember { mutableStateOf(DrawingTool.PEN) }
+    var panZoomMode by remember { mutableStateOf(false) }
+    var scale by remember { mutableFloatStateOf(1f) }
+    var panOffset by remember { mutableStateOf(Offset.Zero) }
+    var canvasSize by remember {
+        mutableStateOf(
+            if (initialDrawing != null) IntSize(initialDrawing.canvasWidth, initialDrawing.canvasHeight)
+            else IntSize(1080, 1280),
+        )
+    }
+    val effectiveBg = remember(initialDrawing, paperBackground) {
+        if (initialDrawing != null) Color(initialDrawing.backgroundColorArgb) else paperBackground
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -104,7 +159,7 @@ fun DrawingDialog(
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(12.dp),
+                .padding(10.dp),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 4.dp,
@@ -114,7 +169,7 @@ fun DrawingDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = onDismiss) {
@@ -127,10 +182,15 @@ fun DrawingDialog(
                         text = stringResource(R.string.editor_drawing_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
                         modifier = Modifier.weight(1f),
                     )
                     IconButton(
-                        onClick = { if (strokes.isNotEmpty()) strokes.removeAt(strokes.lastIndex) },
+                        onClick = {
+                            if (strokes.isNotEmpty()) {
+                                redoStack.add(strokes.removeAt(strokes.lastIndex))
+                            }
+                        },
                         enabled = strokes.isNotEmpty(),
                     ) {
                         Icon(
@@ -139,7 +199,23 @@ fun DrawingDialog(
                         )
                     }
                     IconButton(
-                        onClick = { strokes.clear() },
+                        onClick = {
+                            if (redoStack.isNotEmpty()) {
+                                strokes.add(redoStack.removeAt(redoStack.lastIndex))
+                            }
+                        },
+                        enabled = redoStack.isNotEmpty(),
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.Redo,
+                            contentDescription = stringResource(R.string.editor_cd_redo),
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            strokes.clear()
+                            redoStack.clear()
+                        },
                         enabled = strokes.isNotEmpty(),
                     ) {
                         Icon(
@@ -149,13 +225,29 @@ fun DrawingDialog(
                     }
                     Button(
                         onClick = {
+                            val w = canvasSize.width.coerceAtLeast(320)
+                            val h = canvasSize.height.coerceAtLeast(320)
+                            val snapshot = strokes.toList()
                             val bmp = renderDrawingBitmap(
-                                width = canvasSize.width.coerceAtLeast(320),
-                                height = canvasSize.height.coerceAtLeast(320),
-                                bgColor = paperBackground,
-                                strokes = strokes.toList(),
+                                width = w,
+                                height = h,
+                                bgColor = effectiveBg,
+                                strokes = snapshot,
                             )
-                            onSave(bmp)
+                            val data = SavedDrawingData(
+                                canvasWidth = w,
+                                canvasHeight = h,
+                                backgroundColorArgb = effectiveBg.toArgb(),
+                                strokes = snapshot.map { st ->
+                                    DrawingStrokeData(
+                                        points = st.points.map { DrawingPoint(it.x, it.y) },
+                                        colorArgb = st.color.toArgb(),
+                                        widthPx = st.widthPx,
+                                        tool = st.tool,
+                                    )
+                                },
+                            )
+                            onSave(bmp, data)
                         },
                         enabled = strokes.isNotEmpty(),
                         modifier = Modifier
@@ -168,47 +260,70 @@ fun DrawingDialog(
                     }
                 }
 
-                // Khung vẽ giấy
+                // Khung vẽ giấy hỗ trợ Zoom/Pan
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp)
                         .clip(RoundedCornerShape(18.dp))
-                        .background(paperBackground)
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
                         .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(18.dp))
                         .onSizeChanged { canvasSize = it },
                 ) {
                     Canvas(
                         modifier = Modifier
                             .fillMaxSize()
-                            .pointerInput(selectedColor, brushWidth, eraserMode) {
-                                detectDragGestures(
-                                    onDragStart = { start ->
-                                        activePoints = listOf(start)
-                                    },
-                                    onDrag = { change, _ ->
-                                        change.consume()
-                                        activePoints = activePoints + change.position
-                                    },
-                                    onDragEnd = {
-                                        if (activePoints.isNotEmpty()) {
-                                            strokes.add(
-                                                DrawStroke(
-                                                    points = activePoints,
-                                                    color = if (eraserMode) paperBackground else selectedColor,
-                                                    widthPx = if (eraserMode) brushWidth * 3.2f else brushWidth,
-                                                    isEraser = eraserMode,
-                                                ),
-                                            )
-                                            activePoints = emptyList()
-                                        }
-                                    },
-                                    onDragCancel = { activePoints = emptyList() },
-                                )
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                                translationX = panOffset.x
+                                translationY = panOffset.y
+                            }
+                            .background(effectiveBg)
+                            .pointerInput(panZoomMode, selectedColor, brushWidth, selectedTool, effectiveBg) {
+                                if (panZoomMode) {
+                                    detectTransformGestures { _, pan, zoom, _ ->
+                                        scale = (scale * zoom).coerceIn(0.8f, 3.5f)
+                                        panOffset = Offset(
+                                            x = (panOffset.x + pan.x).coerceIn(-600f, 600f),
+                                            y = (panOffset.y + pan.y).coerceIn(-700f, 700f),
+                                        )
+                                    }
+                                } else {
+                                    detectDragGestures(
+                                        onDragStart = { start ->
+                                            activePoints = listOf(start)
+                                        },
+                                        onDrag = { change, _ ->
+                                            change.consume()
+                                            activePoints = if (selectedTool.isShape()) {
+                                                listOf(activePoints.firstOrNull() ?: change.position, change.position)
+                                            } else {
+                                                activePoints + change.position
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            if (activePoints.isNotEmpty()) {
+                                                val strokeColor = resolveToolColor(selectedTool, selectedColor, effectiveBg)
+                                                val strokeWidth = resolveToolWidth(selectedTool, brushWidth)
+                                                strokes.add(
+                                                    DrawStroke(
+                                                        points = activePoints,
+                                                        color = strokeColor,
+                                                        widthPx = strokeWidth,
+                                                        tool = selectedTool,
+                                                    ),
+                                                )
+                                                redoStack.clear()
+                                                activePoints = emptyList()
+                                            }
+                                        },
+                                        onDragCancel = { activePoints = emptyList() },
+                                    )
+                                }
                             },
                     ) {
-                        // Lưới chấm nhẹ hỗ trợ vẽ thẳng hàng
                         val gridStep = 28.dp.toPx()
                         var gy = gridStep
                         while (gy < size.height) {
@@ -224,29 +339,63 @@ fun DrawingDialog(
                             gy += gridStep
                         }
 
-                        strokes.forEach { stroke ->
-                            drawStrokePath(stroke)
-                        }
+                        strokes.forEach { stroke -> drawStrokeItem(stroke) }
                         if (activePoints.isNotEmpty()) {
-                            drawStrokePath(
+                            drawStrokeItem(
                                 DrawStroke(
                                     points = activePoints,
-                                    color = if (eraserMode) paperBackground else selectedColor,
-                                    widthPx = if (eraserMode) brushWidth * 3.2f else brushWidth,
-                                    isEraser = eraserMode,
+                                    color = resolveToolColor(selectedTool, selectedColor, effectiveBg),
+                                    widthPx = resolveToolWidth(selectedTool, brushWidth),
+                                    tool = selectedTool,
                                 ),
                             )
                         }
                     }
+
+                    // Cụm điều khiển Zoom nổi góc phải dưới
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(8.dp),
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                        shadowElevation = 2.dp,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(
+                                onClick = { scale = (scale - 0.25f).coerceAtLeast(0.8f) },
+                            ) {
+                                Icon(Icons.Default.ZoomOut, contentDescription = null, modifier = Modifier.size(18.dp))
+                            }
+                            Text(
+                                text = "${(scale * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        scale = 1f
+                                        panOffset = Offset.Zero
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                            )
+                            IconButton(
+                                onClick = { scale = (scale + 0.25f).coerceAtMost(3.5f) },
+                            ) {
+                                Icon(Icons.Default.ZoomIn, contentDescription = null, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
                 }
 
-                // Thanh công cụ màu, nét và tẩy
+                // Thanh công cụ màu, cọ, hình khối và cỡ nét
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    // Dải màu + cỡ nét
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -255,11 +404,11 @@ fun DrawingDialog(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         BrushPalette.forEach { color ->
-                            val isSelected = !eraserMode && selectedColor == color
+                            val isSelected = selectedTool != DrawingTool.ERASER && !panZoomMode && selectedColor == color
                             Box(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
-                                    .size(34.dp)
+                                    .size(30.dp)
                                     .clip(CircleShape)
                                     .background(color)
                                     .border(
@@ -269,36 +418,18 @@ fun DrawingDialog(
                                     )
                                     .clickable {
                                         selectedColor = color
-                                        eraserMode = false
+                                        panZoomMode = false
+                                        if (selectedTool == DrawingTool.ERASER) selectedTool = DrawingTool.PEN
                                     },
                             )
                         }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        FilterChip(
-                            selected = !eraserMode,
-                            onClick = { eraserMode = false },
-                            label = { Text(stringResource(R.string.editor_drawing_pen)) },
-                            leadingIcon = { Icon(Icons.Default.Brush, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        )
-                        FilterChip(
-                            selected = eraserMode,
-                            onClick = { eraserMode = true },
-                            label = { Text(stringResource(R.string.editor_drawing_eraser)) },
-                            leadingIcon = { Icon(Icons.Default.LayersClear, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        )
-                        Spacer(Modifier.weight(1f))
+                        Spacer(Modifier.width(4.dp))
                         listOf(4f, 8f, 15f).forEach { w ->
                             val selected = brushWidth == w
                             Box(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
-                                    .size(36.dp)
+                                    .size(34.dp)
                                     .clip(CircleShape)
                                     .background(
                                         if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
@@ -308,12 +439,72 @@ fun DrawingDialog(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size((w * 0.9f + 4f).dp.coerceAtMost(18.dp))
+                                        .size((w * 0.85f + 4f).dp.coerceAtMost(17.dp))
                                         .clip(CircleShape)
-                                        .background(if (eraserMode) MaterialTheme.colorScheme.onSurfaceVariant else selectedColor),
+                                        .background(
+                                            if (selectedTool == DrawingTool.ERASER) MaterialTheme.colorScheme.onSurfaceVariant else selectedColor,
+                                        ),
                                 )
                             }
                         }
+                    }
+
+                    // Dải công cụ (Bút, Dạ quang, Tẩy, Hình khối, Di chuyển)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        FilterChip(
+                            selected = !panZoomMode && selectedTool == DrawingTool.PEN,
+                            onClick = { panZoomMode = false; selectedTool = DrawingTool.PEN },
+                            label = { Text(stringResource(R.string.editor_drawing_pen)) },
+                            leadingIcon = { Icon(Icons.Default.Brush, null, Modifier.size(16.dp)) },
+                        )
+                        FilterChip(
+                            selected = !panZoomMode && selectedTool == DrawingTool.HIGHLIGHTER,
+                            onClick = { panZoomMode = false; selectedTool = DrawingTool.HIGHLIGHTER },
+                            label = { Text(stringResource(R.string.editor_drawing_highlighter)) },
+                            leadingIcon = { Icon(Icons.Default.FormatColorFill, null, Modifier.size(16.dp)) },
+                        )
+                        FilterChip(
+                            selected = !panZoomMode && selectedTool == DrawingTool.ERASER,
+                            onClick = { panZoomMode = false; selectedTool = DrawingTool.ERASER },
+                            label = { Text(stringResource(R.string.editor_drawing_eraser)) },
+                            leadingIcon = { Icon(Icons.Default.LayersClear, null, Modifier.size(16.dp)) },
+                        )
+                        FilterChip(
+                            selected = !panZoomMode && selectedTool == DrawingTool.LINE,
+                            onClick = { panZoomMode = false; selectedTool = DrawingTool.LINE },
+                            label = { Text(stringResource(R.string.editor_drawing_line)) },
+                            leadingIcon = { Icon(Icons.Default.HorizontalRule, null, Modifier.size(16.dp)) },
+                        )
+                        FilterChip(
+                            selected = !panZoomMode && selectedTool == DrawingTool.RECT,
+                            onClick = { panZoomMode = false; selectedTool = DrawingTool.RECT },
+                            label = { Text(stringResource(R.string.editor_drawing_rect)) },
+                            leadingIcon = { Icon(Icons.Default.CropSquare, null, Modifier.size(16.dp)) },
+                        )
+                        FilterChip(
+                            selected = !panZoomMode && selectedTool == DrawingTool.CIRCLE,
+                            onClick = { panZoomMode = false; selectedTool = DrawingTool.CIRCLE },
+                            label = { Text(stringResource(R.string.editor_drawing_circle)) },
+                            leadingIcon = { Icon(Icons.Default.Circle, null, Modifier.size(14.dp)) },
+                        )
+                        FilterChip(
+                            selected = !panZoomMode && selectedTool == DrawingTool.ARROW,
+                            onClick = { panZoomMode = false; selectedTool = DrawingTool.ARROW },
+                            label = { Text(stringResource(R.string.editor_drawing_arrow)) },
+                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.TrendingFlat, null, Modifier.size(16.dp)) },
+                        )
+                        FilterChip(
+                            selected = panZoomMode,
+                            onClick = { panZoomMode = !panZoomMode },
+                            label = { Text(stringResource(R.string.editor_drawing_pan)) },
+                            leadingIcon = { Icon(Icons.Default.PanTool, null, Modifier.size(16.dp)) },
+                        )
                     }
                 }
             }
@@ -321,7 +512,56 @@ fun DrawingDialog(
     }
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawStrokePath(stroke: DrawStroke) {
+private fun DrawingTool.isShape(): Boolean =
+    this == DrawingTool.LINE || this == DrawingTool.RECT || this == DrawingTool.CIRCLE || this == DrawingTool.ARROW
+
+private fun resolveToolColor(tool: DrawingTool, selected: Color, bg: Color): Color = when (tool) {
+    DrawingTool.ERASER -> bg
+    DrawingTool.HIGHLIGHTER -> selected.copy(alpha = 0.36f)
+    else -> selected
+}
+
+private fun resolveToolWidth(tool: DrawingTool, baseWidth: Float): Float = when (tool) {
+    DrawingTool.ERASER -> baseWidth * 3.2f
+    DrawingTool.HIGHLIGHTER -> baseWidth * 3.0f
+    else -> baseWidth
+}
+
+private fun DrawScope.drawStrokeItem(stroke: DrawStroke) {
+    if (stroke.points.isEmpty()) return
+    val style = Stroke(
+        width = stroke.widthPx,
+        cap = if (stroke.tool == DrawingTool.HIGHLIGHTER) StrokeCap.Square else StrokeCap.Round,
+        join = StrokeJoin.Round,
+    )
+    if (stroke.tool.isShape() && stroke.points.size >= 2) {
+        val a = stroke.points.first()
+        val b = stroke.points.last()
+        when (stroke.tool) {
+            DrawingTool.LINE -> drawLine(stroke.color, a, b, strokeWidth = stroke.widthPx, cap = StrokeCap.Round)
+            DrawingTool.RECT -> {
+                val tl = Offset(min(a.x, b.x), min(a.y, b.y))
+                val sz = Size(max(a.x, b.x) - tl.x, max(a.y, b.y) - tl.y)
+                drawRect(stroke.color, topLeft = tl, size = sz, style = style)
+            }
+            DrawingTool.CIRCLE -> {
+                val tl = Offset(min(a.x, b.x), min(a.y, b.y))
+                val sz = Size(max(a.x, b.x) - tl.x, max(a.y, b.y) - tl.y)
+                drawOval(stroke.color, topLeft = tl, size = sz, style = style)
+            }
+            DrawingTool.ARROW -> {
+                drawLine(stroke.color, a, b, strokeWidth = stroke.widthPx, cap = StrokeCap.Round)
+                val angle = atan2((b.y - a.y).toDouble(), (b.x - a.x).toDouble())
+                val len = max(18f, stroke.widthPx * 3.2f).coerceAtMost(hypot((b.x - a.x).toDouble(), (b.y - a.y).toDouble()).toFloat() * 0.6f)
+                val p1 = Offset((b.x - len * cos(angle - 0.5)).toFloat(), (b.y - len * sin(angle - 0.5)).toFloat())
+                val p2 = Offset((b.x - len * cos(angle + 0.5)).toFloat(), (b.y - len * sin(angle + 0.5)).toFloat())
+                drawLine(stroke.color, b, p1, strokeWidth = stroke.widthPx, cap = StrokeCap.Round)
+                drawLine(stroke.color, b, p2, strokeWidth = stroke.widthPx, cap = StrokeCap.Round)
+            }
+            else -> Unit
+        }
+        return
+    }
     if (stroke.points.size == 1) {
         drawCircle(
             color = stroke.color,
@@ -339,15 +579,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawStrokePath(stro
         }
         lineTo(stroke.points.last().x, stroke.points.last().y)
     }
-    drawPath(
-        path = path,
-        color = stroke.color,
-        style = Stroke(
-            width = stroke.widthPx,
-            cap = StrokeCap.Round,
-            join = StrokeJoin.Round,
-        ),
-    )
+    drawPath(path = path, color = stroke.color, style = style)
 }
 
 private fun renderDrawingBitmap(
@@ -365,14 +597,35 @@ private fun renderDrawingBitmap(
     canvas.scale(scale, scale)
 
     strokes.forEach { s ->
+        if (s.points.isEmpty()) return@forEach
         val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
             color = s.color.toArgb()
             style = AndroidPaint.Style.STROKE
             strokeWidth = s.widthPx
-            strokeCap = AndroidPaint.Cap.ROUND
+            strokeCap = if (s.tool == DrawingTool.HIGHLIGHTER) AndroidPaint.Cap.SQUARE else AndroidPaint.Cap.ROUND
             strokeJoin = AndroidPaint.Join.ROUND
         }
-        if (s.points.size == 1) {
+        if (s.tool.isShape() && s.points.size >= 2) {
+            val a = s.points.first()
+            val b = s.points.last()
+            when (s.tool) {
+                DrawingTool.LINE -> canvas.drawLine(a.x, a.y, b.x, b.y, paint)
+                DrawingTool.RECT -> canvas.drawRect(min(a.x, b.x), min(a.y, b.y), max(a.x, b.x), max(a.y, b.y), paint)
+                DrawingTool.CIRCLE -> canvas.drawOval(min(a.x, b.x), min(a.y, b.y), max(a.x, b.x), max(a.y, b.y), paint)
+                DrawingTool.ARROW -> {
+                    canvas.drawLine(a.x, a.y, b.x, b.y, paint)
+                    val angle = atan2((b.y - a.y).toDouble(), (b.x - a.x).toDouble())
+                    val len = max(18f, s.widthPx * 3.2f)
+                    val p1x = (b.x - len * cos(angle - 0.5)).toFloat()
+                    val p1y = (b.y - len * sin(angle - 0.5)).toFloat()
+                    val p2x = (b.x - len * cos(angle + 0.5)).toFloat()
+                    val p2y = (b.y - len * sin(angle + 0.5)).toFloat()
+                    canvas.drawLine(b.x, b.y, p1x, p1y, paint)
+                    canvas.drawLine(b.x, b.y, p2x, p2y, paint)
+                }
+                else -> Unit
+            }
+        } else if (s.points.size == 1) {
             paint.style = AndroidPaint.Style.FILL
             canvas.drawCircle(s.points.first().x, s.points.first().y, s.widthPx / 2f, paint)
         } else {

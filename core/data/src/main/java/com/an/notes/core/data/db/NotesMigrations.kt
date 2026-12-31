@@ -62,6 +62,23 @@ object NotesMigrations {
         }
     }
 
+    /** v4 -> v5: bìa sổ tay tùy chỉnh, dải bookmark, băng dính washi tape & sticker. */
+    val MIGRATION_4_5 = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE notes ADD COLUMN bookmarkColor INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE notes ADD COLUMN washiTape INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE notes ADD COLUMN sticker TEXT NOT NULL DEFAULT ''")
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `notebooks` (" +
+                    "`name` TEXT NOT NULL, " +
+                    "`coverColor` INTEGER NOT NULL DEFAULT 0, " +
+                    "`coverStyle` TEXT NOT NULL DEFAULT 'LEATHER', " +
+                    "`spineLabel` TEXT NOT NULL DEFAULT '', " +
+                    "PRIMARY KEY(`name`))",
+            )
+        }
+    }
+
     private fun backfillSearchKeys(db: SupportSQLiteDatabase) {
         val updates = ArrayList<Pair<Long, String>>()
         db.query("SELECT id, title, body, locked FROM notes").use { cursor ->

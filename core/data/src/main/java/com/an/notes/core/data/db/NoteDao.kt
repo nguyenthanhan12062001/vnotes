@@ -76,6 +76,15 @@ interface NoteDao {
     @Query("SELECT * FROM notes WHERE trashed = 0 AND archived = 0 ORDER BY pinned DESC, updatedAt DESC LIMIT :limit")
     suspend fun topNotesForWidget(limit: Int): List<NoteEntity>
 
+    @Query("SELECT * FROM notes WHERE trashed = 0 AND archived = 0 AND locked = 0 AND type = 'checklist' ORDER BY pinned DESC, updatedAt DESC LIMIT 1")
+    suspend fun latestChecklistForWidget(): NoteEntity?
+
+    @Query("SELECT * FROM notes WHERE trashed = 0 AND archived = 0 AND locked = 0 ORDER BY pinned DESC, updatedAt DESC LIMIT :limit")
+    suspend fun unlockedNotesForPicker(limit: Int = 50): List<NoteEntity>
+
+    @Query("UPDATE notes SET checklist = :checklistJson, searchKey = :searchKey, updatedAt = :now WHERE id = :noteId AND locked = 0")
+    suspend fun updateChecklist(noteId: Long, checklistJson: String, searchKey: String, now: Long)
+
     @Query("SELECT id, title, body, locked FROM notes")
     suspend fun rowsForSearchKey(): List<SearchKeyRow>
 

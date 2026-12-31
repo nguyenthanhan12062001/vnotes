@@ -18,9 +18,13 @@
     kotlinx.serialization.KSerializer serializer(...);
 }
 
-# WorkManager & AppWidget khởi tạo bằng reflection qua tên lớp.
+# WorkManager, TileService & AppWidgets khởi tạo bằng reflection qua tên lớp.
 -keep class com.an.notes.reminder.ReminderWorker { <init>(...); }
 -keep class com.an.notes.widget.VNotesWidgetProvider { <init>(); }
+-keep class com.an.notes.widget.StickyNoteWidgetProvider { <init>(); }
+-keep class com.an.notes.widget.StickyWidgetConfigActivity { *; }
+-keep class com.an.notes.widget.ChecklistWidgetProvider { <init>(); }
+-keep class com.an.notes.quick.QuickNoteTileService { <init>(); }
 
 # Room generated implementations.
 -keep class * extends androidx.room.RoomDatabase { <init>(); }

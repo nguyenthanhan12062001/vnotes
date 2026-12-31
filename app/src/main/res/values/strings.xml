@@ -14,4 +14,16 @@
     <string name="app_lock_prompt_subtitle">Authenticate to access your notes</string>
     <string name="app_lock_unlock_button">Unlock</string>
     <string name="app_lock_unavailable">Authentication is unavailable on this device.</string>
+
+    <string name="shortcut_new_note">New note</string>
+    <string name="shortcut_new_checklist">New checklist</string>
+    <string name="shortcut_new_drawing">Quick sketch</string>
+    <string name="shortcut_search">Search notes</string>
+    <string name="tile_quick_note">Quick note</string>
+    <string name="sticky_widget_label">Sticky Note</string>
+    <string name="sticky_widget_empty">No unlocked note selected yet.</string>
+    <string name="sticky_config_title">Pin note to sticky widget</string>
+    <string name="checklist_widget_label">Quick Checklist</string>
+    <string name="checklist_widget_empty">No active checklist yet. Tap ＋ to create one.</string>
+    <string name="tablet_select_note_hint">Select a note from the list or create a new one</string>
 </resources>

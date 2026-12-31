@@ -45,6 +45,9 @@ class SettingsStore(context: Context) {
     private val _appLockEnabled = MutableStateFlow(prefs.getBoolean(KEY_APP_LOCK, false))
     val appLockEnabled: StateFlow<Boolean> = _appLockEnabled.asStateFlow()
 
+    private val _pageFlipSound = MutableStateFlow(prefs.getBoolean(KEY_PAGE_FLIP_SOUND, true))
+    val pageFlipSound: StateFlow<Boolean> = _pageFlipSound.asStateFlow()
+
     fun setThemeMode(mode: ThemeMode) {
         prefs.edit().putString(KEY_THEME, mode.name).apply()
         _themeMode.value = mode
@@ -85,6 +88,11 @@ class SettingsStore(context: Context) {
         _appLockEnabled.value = enabled
     }
 
+    fun setPageFlipSound(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_PAGE_FLIP_SOUND, enabled).apply()
+        _pageFlipSound.value = enabled
+    }
+
     private companion object {
         const val PREFS_NAME = "vnotes_settings"
         const val KEY_THEME = "theme_mode"
@@ -95,5 +103,6 @@ class SettingsStore(context: Context) {
         const val KEY_FONT = "default_font"
         const val KEY_VIEW_MODE = "notes_view_mode"
         const val KEY_APP_LOCK = "app_lock_enabled"
+        const val KEY_PAGE_FLIP_SOUND = "page_flip_sound"
     }
 }

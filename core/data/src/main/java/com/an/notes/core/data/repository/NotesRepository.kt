@@ -11,6 +11,8 @@ import com.an.notes.core.data.db.NoteTagCrossRef
 import com.an.notes.core.data.db.NoteTemplateDao
 import com.an.notes.core.data.db.NoteTemplateEntity
 import com.an.notes.core.data.db.NoteWithTags
+import com.an.notes.core.data.db.NotebookDao
+import com.an.notes.core.data.db.NotebookEntity
 import com.an.notes.core.data.db.NotesDatabase
 import com.an.notes.core.data.db.TagDao
 import com.an.notes.core.data.db.TagEntity
@@ -23,16 +25,37 @@ class NotesRepository(
     private val tagDao: TagDao,
     private val revisionDao: NoteRevisionDao? = null,
     private val templateDao: NoteTemplateDao? = null,
+    private val notebookDao: NotebookDao? = null,
 ) {
 
     private val revisions: NoteRevisionDao? get() = revisionDao ?: runCatching { database.revisionDao() }.getOrNull()
     private val templates: NoteTemplateDao? get() = templateDao ?: runCatching { database.templateDao() }.getOrNull()
+    private val notebooksMeta: NotebookDao? get() = notebookDao ?: runCatching { database.notebookDao() }.getOrNull()
 
     fun observeAll(): Flow<List<NoteWithTags>> = noteDao.observeAll()
 
     fun observeTags(): Flow<List<TagEntity>> = tagDao.observeAll()
 
     fun observeNotebooks(): Flow<List<String>> = noteDao.observeNotebooks()
+
+    fun observeNotebookCovers(): Flow<List<NotebookEntity>> =
+        notebooksMeta?.observeAll() ?: emptyFlow()
+
+    suspend fun saveNotebookCover(notebook: NotebookEntity) {
+        val cleanName = notebook.name.trim().take(40)
+        if (cleanName.isEmpty()) return
+        notebooksMeta?.upsert(
+            notebook.copy(
+                name = cleanName,
+                coverColor = notebook.coverColor.coerceIn(0, 11),
+                spineLabel = notebook.spineLabel.trim().take(24),
+            ),
+        )
+    }
+
+    suspend fun deleteNotebookCover(name: String) {
+        notebooksMeta?.deleteByName(name)
+    }
 
     fun observeRevisions(noteId: Long): Flow<List<NoteRevisionEntity>> =
         revisions?.observeForNote(noteId) ?: emptyFlow()
@@ -44,12 +67,36 @@ class NotesRepository(
 
     suspend fun topNotesForWidget(limit: Int = 5): List<NoteEntity> = noteDao.topNotesForWidget(limit)
 
+    suspend fun latestChecklistForWidget(): NoteEntity? = noteDao.latestChecklistForWidget()
+
+    suspend fun unlockedNotesForPicker(limit: Int = 50): List<NoteEntity> = noteDao.unlockedNotesForPicker(limit)
+
+    suspend fun toggleChecklistItemFromWidget(noteId: Long, itemId: String): NoteEntity? {
+        val row = noteDao.getById(noteId)?.note ?: return null
+        if (row.locked || !row.isChecklist) return null
+        val items = com.an.notes.core.common.model.AppJson.decodeChecklist(row.checklist)
+        val updated = items.map { if (it.id == itemId) it.copy(done = !it.done) else it }
+        if (updated == items) return row
+        val checklistJson = com.an.notes.core.common.model.AppJson.encodeChecklist(updated)
+        val searchKey = SearchKey.forNote(row.title, row.body, false, checklistJson, row.tablesJson, row.notebook)
+        val now = System.currentTimeMillis()
+        noteDao.updateChecklist(noteId, checklistJson, searchKey, now)
+        return row.copy(checklist = checklistJson, searchKey = searchKey, updatedAt = now)
+    }
+
     suspend fun trashCount(): Int = noteDao.trashCount()
 
     suspend fun saveNote(note: NoteEntity, tagNames: List<String>): Long =
         database.withTransaction {
             val stored = note.copy(
-                searchKey = SearchKey.forNote(note.title, note.body, note.locked),
+                searchKey = SearchKey.forNote(
+                    title = note.title,
+                    body = note.body,
+                    locked = note.locked,
+                    checklistJson = note.checklist,
+                    tablesJson = note.tablesJson,
+                    notebook = note.notebook,
+                ),
             )
             // Lưu bản chụp lịch sử phiên bản tự động nếu ghi chú cũ đã có nội dung khác.
             if (stored.id > 0L && !stored.locked) {

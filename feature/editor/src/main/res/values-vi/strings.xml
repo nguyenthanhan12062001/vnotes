@@ -226,4 +226,36 @@
     <string name="editor_export_markdown">Markdown (.md)</string>
     <string name="editor_export_txt">Văn bản thuần (.txt)</string>
     <string name="editor_export_error">Không xuất được ghi chú.</string>
+
+    <string name="editor_drawing_highlighter">Bút dạ quang</string>
+    <string name="editor_drawing_line">Đường thẳng</string>
+    <string name="editor_drawing_rect">Hình chữ nhật</string>
+    <string name="editor_drawing_circle">Hình tròn</string>
+    <string name="editor_drawing_arrow">Mũi tên</string>
+    <string name="editor_drawing_pan">Thu phóng / Kéo</string>
+    <string name="editor_drawing_edit">Sửa bản vẽ</string>
+
+    <string name="editor_decorate_title">Trang trí trang giấy</string>
+    <string name="editor_decorate_washi">Băng dính washi</string>
+    <string name="editor_decorate_bookmark">Ruy băng đánh dấu trang</string>
+    <string name="editor_decorate_sticker">Nhãn dán trang</string>
+
+    <string name="editor_outline_sheet_title">Mục lục &amp; Liên kết</string>
+    <string name="editor_tab_toc">Mục lục (%1$d)</string>
+    <string name="editor_tab_links">Liên kết (%1$d)</string>
+    <string name="editor_tab_backlinks">Liên kết đến (%1$d)</string>
+    <string name="editor_toc_empty">Thêm tiêu đề H1–H3 để tự động tạo mục lục tại đây.</string>
+    <string name="editor_insert_wiki_link">Chèn [[liên kết ghi chú]]</string>
+    <string name="editor_links_empty">Gõ [[Tên ghi chú]] hoặc nhấn nút trên để liên kết giữa các ghi chú.</string>
+    <string name="editor_link_open_existing">Mở ghi chú đã liên kết</string>
+    <string name="editor_link_create_new">Chưa có ghi chú này — chạm để tạo mới</string>
+    <string name="editor_backlinks_empty">Chưa có ghi chú nào trỏ về ghi chú này.</string>
+
+    <string name="editor_zen_enter">Chế độ tập trung Zen</string>
+    <string name="editor_zen_exit">Thoát chế độ Zen</string>
+    <string name="editor_zen_exit_label">Zen • %1$d từ • Chạm để thoát</string>
+
+    <string name="editor_reminder_custom">Chọn ngày &amp; giờ tuỳ ý</string>
+    <string name="editor_reminder_next_time">Tiếp: chọn giờ</string>
+    <string name="editor_reminder_pick_time">Chọn giờ nhắc</string>
 </resources>

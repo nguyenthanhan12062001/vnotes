@@ -62,4 +62,26 @@
     <string name="notes_templates_title">Templates</string>
     <string name="notes_templates_empty">No saved templates yet. Open any note and choose “Save as template” from the menu.</string>
     <string name="notes_template_delete">Delete template</string>
+
+    <string name="notes_cd_calendar">Toggle calendar view</string>
+    <string name="cal_mon">Mon</string>
+    <string name="cal_tue">Tue</string>
+    <string name="cal_wed">Wed</string>
+    <string name="cal_thu">Thu</string>
+    <string name="cal_fri">Fri</string>
+    <string name="cal_sat">Sat</string>
+    <string name="cal_sun">Sun</string>
+    <string name="cal_selected_day_label">%1$02d/%2$02d/%3$d • %4$d notes</string>
+    <string name="cal_empty_day">No notes or reminders on this day.</string>
+
+    <string name="notebook_covers_title">Notebooks</string>
+    <string name="notebook_cover_edit_cd">Customize notebook cover</string>
+    <string name="notebook_cover_dialog_title">Customize cover: %1$s</string>
+    <string name="notebook_cover_spine_label">Spine label</string>
+    <string name="notebook_cover_style_label">Cover material</string>
+    <string name="notebook_cover_color_label">Cover color</string>
+    <string name="notebook_style_leather">Leather</string>
+    <string name="notebook_style_linen">Linen</string>
+    <string name="notebook_style_kraft">Kraft</string>
+    <string name="notebook_style_marble">Marble</string>
 </resources>

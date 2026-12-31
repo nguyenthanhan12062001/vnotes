@@ -65,9 +65,12 @@ import com.an.notes.core.data.db.NoteWithTags
 import com.an.notes.core.ui.R as CoreR
 import com.an.notes.core.ui.theme.AppFonts
 import com.an.notes.core.ui.theme.LocalAppStyle
+import com.an.notes.core.common.rich.NoteLinksHelper
 import com.an.notes.core.ui.theme.LocalDefaultNoteFont
 import com.an.notes.core.ui.theme.LocalPaperPattern
 import com.an.notes.core.ui.theme.NotebookRibbonTab
+import com.an.notes.core.ui.theme.WashiTapeStrip
+import com.an.notes.core.ui.theme.bookmarkRibbonColor
 import com.an.notes.core.ui.theme.noteBorderColor
 import com.an.notes.core.ui.theme.noteContainerColor
 import com.an.notes.core.ui.theme.notebookPaper
@@ -91,6 +94,7 @@ fun NoteCard(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     isSelected: Boolean = false,
+    searchQuery: String = "",
 ) {
     val note = row.note
     val defaultFont = LocalDefaultNoteFont.current
@@ -142,12 +146,20 @@ fun NoteCard(
                     },
                 ),
         ) {
-            if (isNotebookMode && note.pinned) {
+            if (note.bookmarkColor > 0 || (isNotebookMode && note.pinned)) {
                 NotebookRibbonTab(
-                    color = MaterialTheme.colorScheme.primary,
+                    color = bookmarkRibbonColor(note.bookmarkColor, MaterialTheme.colorScheme.primary),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(end = 12.dp),
+                )
+            }
+            if (note.washiTape > 0) {
+                WashiTapeStrip(
+                    styleIndex = note.washiTape,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 0.dp),
                 )
             }
             if (isSelected) {
@@ -168,14 +180,27 @@ fun NoteCard(
                     )
                 }
             }
-            Column(modifier = Modifier.padding(14.dp)) {
+            val matchBg = MaterialTheme.colorScheme.secondaryContainer
+            val matchFg = MaterialTheme.colorScheme.onSecondaryContainer
+            Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = if (note.washiTape > 0) 20.dp else 14.dp, bottom = 14.dp)) {
             // Header: tiêu đề + icon trạng thái nhỏ gọn
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.Top,
             ) {
+                if (note.sticker.isNotBlank()) {
+                    Text(
+                        text = note.sticker,
+                        fontSize = 15.sp,
+                        modifier = Modifier.padding(end = 5.dp, top = 1.dp),
+                    )
+                }
+                val rawTitle = note.title.ifBlank { stringResource(CoreR.string.note_untitled) }
+                val titleAnnotated = remember(rawTitle, searchQuery, matchBg, matchFg) {
+                    applyQueryHighlight(rawTitle, searchQuery, matchBg, matchFg)
+                }
                 Text(
-                    text = note.title.ifBlank { stringResource(CoreR.string.note_untitled) },
+                    text = titleAnnotated,
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontFamily = fontFamily,
                         fontSize = (16f * fontScale).sp,
@@ -235,6 +260,7 @@ fun NoteCard(
                     rawBody = note.body,
                     fontFamily = fontFamily,
                     fontScale = fontScale,
+                    searchQuery = searchQuery,
                 )
             }
 
@@ -459,14 +485,19 @@ private fun RichBodyPreview(
     rawBody: String,
     fontFamily: androidx.compose.ui.text.font.FontFamily,
     fontScale: Float,
+    searchQuery: String = "",
 ) {
     val doc = remember(rawBody) { RichDocumentCodec.decode(rawBody) }
     val textColors = List(RichDocument.TEXT_COLOR_COUNT) { idx -> richTextColor(idx) }
     val highlightColors = List(RichDocument.HIGHLIGHT_COLOR_COUNT) { idx -> richHighlightColor(idx) }
     val quoteColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val matchBg = MaterialTheme.colorScheme.secondaryContainer
+    val matchFg = MaterialTheme.colorScheme.onSecondaryContainer
 
-    val previewText = remember(doc, textColors, highlightColors, quoteColor) {
-        buildCardPreviewAnnotated(doc, textColors, highlightColors, quoteColor)
+    val previewText = remember(doc, textColors, highlightColors, quoteColor, searchQuery, matchBg, matchFg) {
+        val base = buildCardPreviewAnnotated(doc, textColors, highlightColors, quoteColor)
+        if (searchQuery.isBlank()) base
+        else overlayQueryHighlight(base, searchQuery, matchBg, matchFg)
     }
 
     if (previewText.isEmpty()) return
@@ -481,6 +512,47 @@ private fun RichBodyPreview(
         maxLines = 7,
         overflow = TextOverflow.Ellipsis,
     )
+}
+
+private fun applyQueryHighlight(
+    text: String,
+    query: String,
+    bg: Color,
+    fg: Color,
+): AnnotatedString {
+    if (query.isBlank()) return AnnotatedString(text)
+    val ranges = NoteLinksHelper.findAccentInsensitiveRanges(text, query)
+    if (ranges.isEmpty()) return AnnotatedString(text)
+    return buildAnnotatedString {
+        append(text)
+        ranges.forEach { r ->
+            addStyle(
+                SpanStyle(background = bg, color = fg, fontWeight = FontWeight.SemiBold),
+                r.first.coerceIn(0, text.length),
+                (r.last + 1).coerceIn(0, text.length),
+            )
+        }
+    }
+}
+
+private fun overlayQueryHighlight(
+    source: AnnotatedString,
+    query: String,
+    bg: Color,
+    fg: Color,
+): AnnotatedString {
+    val ranges = NoteLinksHelper.findAccentInsensitiveRanges(source.text, query)
+    if (ranges.isEmpty()) return source
+    return buildAnnotatedString {
+        append(source)
+        ranges.forEach { r ->
+            addStyle(
+                SpanStyle(background = bg, color = fg, fontWeight = FontWeight.SemiBold),
+                r.first.coerceIn(0, source.length),
+                (r.last + 1).coerceIn(0, source.length),
+            )
+        }
+    }
 }
 
 private fun buildCardPreviewAnnotated(

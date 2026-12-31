@@ -35,6 +35,12 @@ data class NoteEntity(
     val tablesJson: String = EMPTY_LIST,
     /** Chu kỳ lặp nhắc hẹn (NONE / DAILY / WEEKLY / MONTHLY). */
     val reminderRepeat: String = "NONE",
+    /** Màu dải bookmark (0 = mặc định, 1..6 = màu ruy băng). */
+    val bookmarkColor: Int = 0,
+    /** Kiểu băng dính washi tape trang trí (0 = không có, 1..6). */
+    val washiTape: Int = 0,
+    /** Nhãn dán trang trí nhỏ (emoji/ký hiệu ngắn, rỗng = không có). */
+    val sticker: String = "",
     val pinned: Boolean = false,
     val favorite: Boolean = false,
     val archived: Boolean = false,

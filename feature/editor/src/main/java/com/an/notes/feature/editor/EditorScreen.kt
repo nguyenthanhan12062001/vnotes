@@ -27,6 +27,19 @@ import com.an.notes.core.data.media.AttachmentStorage
 import com.an.notes.core.ui.theme.LocalAppStyle
 import com.an.notes.core.ui.theme.LocalPaperPattern
 import com.an.notes.core.ui.theme.notebookPaper
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material.icons.filled.CloseFullscreen
+import com.an.notes.core.common.model.NoteAttachment
+import com.an.notes.core.common.model.SavedDrawingData
+import com.an.notes.core.common.rich.NoteLinkCandidate
+import com.an.notes.core.common.rich.NoteLinksHelper
+import com.an.notes.core.ui.theme.NotebookRibbonTab
+import com.an.notes.core.ui.theme.PaperSoundEffect
+import com.an.notes.core.ui.theme.WashiTapeStrip
+import com.an.notes.core.ui.theme.bookmarkRibbonColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -140,6 +153,11 @@ import java.util.Locale
 fun EditorScreen(
     vm: EditorViewModel,
     onBack: () -> Unit,
+    initialOpenDrawing: Boolean = false,
+    onOpenLinkedNote: (Long) -> Unit = {},
+    onCreateLinkedNote: (String) -> Unit = {},
+    pageFlipSoundEnabled: Boolean = false,
+    showBackButton: Boolean = true,
 ) {
     val state = vm.state
     val context = LocalContext.current
@@ -157,6 +175,19 @@ fun EditorScreen(
 
     val revisions by vm.revisionsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val existingNotebooks by vm.notebooksFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val allNoteRows by vm.allNotesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+
+    // Hiệu ứng lật trang giấy 3D nhẹ + âm thanh sột soạt tùy chọn khi mở ghi chú ở chế độ Sổ tay
+    val flipAnim = remember(state.id) { Animatable(if (isNotebookMode) 1f else 0f) }
+    LaunchedEffect(isNotebookMode, state.id) {
+        if (isNotebookMode) {
+            if (pageFlipSoundEnabled) PaperSoundEffect.playPageFlip(context)
+            flipAnim.snapTo(1f)
+            flipAnim.animateTo(0f, animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing))
+        } else {
+            flipAnim.snapTo(0f)
+        }
+    }
 
     var showTagDialog by remember { mutableStateOf(false) }
     var showReminderDialog by remember { mutableStateOf(false) }
@@ -164,10 +195,15 @@ fun EditorScreen(
     var showColorSheet by remember { mutableStateOf(false) }
     var showFontSheet by remember { mutableStateOf(false) }
     var showFormatRibbon by remember { mutableStateOf(false) }
-    var showDrawingDialog by remember { mutableStateOf(false) }
+    var showDrawingDialog by remember { mutableStateOf(initialOpenDrawing) }
+    var editingDrawingAttachment by remember { mutableStateOf<NoteAttachment?>(null) }
+    var editingDrawingData by remember { mutableStateOf<SavedDrawingData?>(null) }
     var showHistorySheet by remember { mutableStateOf(false) }
     var showExportSheet by remember { mutableStateOf(false) }
     var showSaveTemplateDialog by remember { mutableStateOf(false) }
+    var showDecorateSheet by remember { mutableStateOf(false) }
+    var showOutlineLinksSheet by remember { mutableStateOf(false) }
+    var zenMode by remember { mutableStateOf(false) }
     var isRecordingAudio by remember { mutableStateOf(false) }
     var showFindBar by remember { mutableStateOf(false) }
     var showReplaceField by remember { mutableStateOf(false) }
@@ -312,11 +348,13 @@ fun EditorScreen(
     val needLockScreen = stringResource(R.string.editor_error_need_lock_screen)
 
     BackHandler {
-        if (showFindBar) {
-            showFindBar = false
-        } else {
-            vm.save()
-            onBack()
+        when {
+            zenMode -> zenMode = false
+            showFindBar -> showFindBar = false
+            else -> {
+                vm.save()
+                onBack()
+            }
         }
     }
 
@@ -363,7 +401,16 @@ fun EditorScreen(
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
         containerColor = canvasColor,
+        modifier = Modifier.graphicsLayer {
+            if (isNotebookMode && flipAnim.value > 0.001f) {
+                cameraDistance = 18f * density
+                rotationY = -18f * flipAnim.value
+                alpha = (1f - flipAnim.value * 0.16f).coerceIn(0.84f, 1f)
+                translationX = flipAnim.value * 24f
+            }
+        },
         topBar = {
+            if (!zenMode) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 TopAppBar(
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -372,14 +419,16 @@ fun EditorScreen(
                     ),
                     title = {},
                     navigationIcon = {
-                        IconButton(onClick = {
-                            vm.save()
-                            onBack()
-                        }) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(CoreR.string.action_back),
-                            )
+                        if (showBackButton) {
+                            IconButton(onClick = {
+                                vm.save()
+                                onBack()
+                            }) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = stringResource(CoreR.string.action_back),
+                                )
+                            }
                         }
                     },
                     actions = {
@@ -416,12 +465,19 @@ fun EditorScreen(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
                                 )
                             },
-                            onAddDrawing = { showDrawingDialog = true },
+                            onAddDrawing = {
+                                editingDrawingAttachment = null
+                                editingDrawingData = null
+                                showDrawingDialog = true
+                            },
                             onRecordAudio = { startAudioRecording() },
                             onInsertTable = { vm.addTable() },
                             onOpenHistory = { showHistorySheet = true },
                             onExport = { showExportSheet = true },
                             onSaveTemplate = { showSaveTemplateDialog = true },
+                            onDecorate = { showDecorateSheet = true },
+                            onOpenOutlineLinks = { showOutlineLinksSheet = true },
+                            onToggleZen = { zenMode = true },
                         )
                     },
                 )
@@ -471,9 +527,10 @@ fun EditorScreen(
                     )
                 }
             }
+            }
         },
         bottomBar = {
-            if (!state.contentHidden && !state.isChecklist && !state.preview) {
+            if (!zenMode && !state.contentHidden && !state.isChecklist && !state.preview) {
                 WordFormatToolbar(
                     typingStyle = state.typingStyle,
                     currentParagraph = currentParagraphStyle,
@@ -508,10 +565,14 @@ fun EditorScreen(
             }
         },
     ) { padding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
                 .then(
                     if (isNotebookMode) {
                         Modifier.notebookPaper(
@@ -537,6 +598,30 @@ fun EditorScreen(
             if (state.contentHidden) {
                 LockedPlaceholder(error = authError, onUnlock = { unlockWithAuth() })
                 return@Column
+            }
+
+            // Trang trí đầu trang (washi tape & sticker)
+            if (state.washiTape > 0 || state.sticker.isNotBlank()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, bottom = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (state.washiTape > 0) {
+                        WashiTapeStrip(styleIndex = state.washiTape)
+                    } else {
+                        Spacer(Modifier.width(1.dp))
+                    }
+                    if (state.sticker.isNotBlank()) {
+                        Text(
+                            text = state.sticker,
+                            fontSize = 22.sp,
+                            modifier = Modifier.clickable { showDecorateSheet = true },
+                        )
+                    }
+                }
             }
 
             // Tiêu đề không viền kiểu Google Keep, hiển thị đúng phông chữ của ghi chú
@@ -574,19 +659,22 @@ fun EditorScreen(
             }
 
             // Thanh chip chọn phông chữ, màu nền và thống kê từ/ký tự
-            EditorQuickMetaRow(
-                fontLabel = activeFont.displayName,
-                notebook = state.notebook,
-                colorIndex = state.color,
-                wordCount = stats.words,
-                showStats = !state.isChecklist,
-                onPickFont = { showFontSheet = true },
-                onPickColor = { showColorSheet = true },
-                onPickNotebook = { showNotebookDialog = true },
-            )
+            if (!zenMode) {
+                EditorQuickMetaRow(
+                    fontLabel = activeFont.displayName,
+                    notebook = state.notebook,
+                    colorIndex = state.color,
+                    wordCount = stats.words,
+                    showStats = !state.isChecklist,
+                    onPickFont = { showFontSheet = true },
+                    onPickColor = { showColorSheet = true },
+                    onPickNotebook = { showNotebookDialog = true },
+                )
+            }
 
             if (isRecordingAudio) {
                 ActiveRecordingBanner(
+                    recorder = voiceRecorder,
                     onStopSave = {
                         val saved = voiceRecorder.stopAndSave()
                         isRecordingAudio = false
@@ -604,6 +692,16 @@ fun EditorScreen(
                 onRemove = { item ->
                     vm.removeAttachment(item.id)
                     scope.launch(Dispatchers.IO) { AttachmentStorage.deleteFile(context, item.path) }
+                },
+                onEditDrawing = { item ->
+                    scope.launch {
+                        val loaded = withContext(Dispatchers.IO) {
+                            AttachmentStorage.loadDrawingStrokes(context, item.path)
+                        }
+                        editingDrawingAttachment = item
+                        editingDrawingData = loaded
+                        showDrawingDialog = true
+                    }
                 },
             )
 
@@ -738,6 +836,46 @@ fun EditorScreen(
             }
 
             Spacer(Modifier.height(36.dp))
+        }
+        // Dải ruy băng đánh dấu trang ở góc trên phải
+        if (state.bookmarkColor > 0) {
+            NotebookRibbonTab(
+                color = bookmarkRibbonColor(state.bookmarkColor, MaterialTheme.colorScheme.primary),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 24.dp),
+            )
+        }
+        // Thanh thoát chế độ tập trung Zen
+        if (zenMode) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 18.dp)
+                    .clickable { zenMode = false },
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.88f),
+                shadowElevation = 4.dp,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        Icons.Default.CloseFullscreen,
+                        contentDescription = stringResource(R.string.editor_zen_exit),
+                        tint = MaterialTheme.colorScheme.inverseOnSurface,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.editor_zen_exit_label, stats.words),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.inverseOnSurface,
+                    )
+                }
+            }
+        }
         }
     }
 
@@ -877,19 +1015,89 @@ fun EditorScreen(
     }
 
     if (showDrawingDialog) {
+        val targetEdit = editingDrawingAttachment
         DrawingDialog(
             paperBackground = canvasColor,
-            onDismiss = { showDrawingDialog = false },
-            onSave = { bitmap ->
+            initialDrawing = editingDrawingData,
+            onDismiss = {
                 showDrawingDialog = false
+                editingDrawingAttachment = null
+                editingDrawingData = null
+            },
+            onSave = { bitmap, strokesData ->
+                showDrawingDialog = false
+                editingDrawingAttachment = null
+                editingDrawingData = null
                 scope.launch {
                     val saved = withContext(Dispatchers.IO) {
-                        val att = AttachmentStorage.saveDrawing(context, bitmap)
+                        val att = AttachmentStorage.saveDrawing(
+                            context = context,
+                            bitmap = bitmap,
+                            strokesData = strokesData,
+                            existingId = targetEdit?.id,
+                        )
                         bitmap.recycle()
                         att
                     }
-                    if (saved != null) vm.addAttachment(saved)
+                    if (saved != null) {
+                        if (targetEdit != null) vm.replaceAttachment(saved)
+                        else vm.addAttachment(saved)
+                    }
                 }
+            },
+        )
+    }
+
+    if (showDecorateSheet) {
+        DecorateSheet(
+            washiTape = state.washiTape,
+            bookmarkColor = state.bookmarkColor,
+            sticker = state.sticker,
+            onWashiTape = vm::setWashiTape,
+            onBookmarkColor = vm::setBookmarkColor,
+            onSticker = vm::setSticker,
+            onDismiss = { showDecorateSheet = false },
+        )
+    }
+
+    if (showOutlineLinksSheet) {
+        val candidates = remember(allNoteRows) {
+            allNoteRows.map { row ->
+                NoteLinkCandidate(
+                    id = row.note.id,
+                    title = row.note.title,
+                    body = row.note.body,
+                    locked = row.note.locked,
+                    trashed = row.note.trashed,
+                )
+            }
+        }
+        val headings = remember(state.richDoc) { NoteLinksHelper.extractHeadings(state.richDoc) }
+        val outgoing = remember(state.richDoc.text) { NoteLinksHelper.extractWikiLinks(state.richDoc.text) }
+        val backlinks = remember(state.id, state.title, candidates) {
+            NoteLinksHelper.findBacklinks(state.id, state.title, candidates)
+        }
+        OutlineLinksSheet(
+            headings = headings,
+            outgoingLinks = outgoing,
+            backlinks = backlinks,
+            allCandidates = candidates,
+            currentNoteId = state.id,
+            onDismiss = { showOutlineLinksSheet = false },
+            onJumpToHeading = { offset ->
+                val clamped = offset.coerceIn(0, bodyField.text.length)
+                bodyField = bodyField.copy(selection = TextRange(clamped, clamped))
+            },
+            onOpenNote = { targetId ->
+                vm.save()
+                onOpenLinkedNote(targetId)
+            },
+            onCreateLinkedNote = { title ->
+                vm.save()
+                onCreateLinkedNote(title)
+            },
+            onInsertLinkText = { linkText ->
+                applyEditResult(vm.insertSnippet(linkText, bodyField.selection.start, bodyField.selection.end))
             },
         )
     }

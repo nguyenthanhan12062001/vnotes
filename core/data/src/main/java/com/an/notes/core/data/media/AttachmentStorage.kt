@@ -50,12 +50,21 @@ object AttachmentStorage {
         )
     }.getOrNull()
 
-    /** Lưu bản vẽ tay thành file PNG trong thư mục nội bộ. */
-    fun saveDrawing(context: Context, bitmap: Bitmap): NoteAttachment? = runCatching {
-        val id = UUID.randomUUID().toString()
+    /** Lưu bản vẽ tay thành file PNG trong thư mục nội bộ (kèm file vector `.strokes.json` để sửa lại). */
+    fun saveDrawing(
+        context: Context,
+        bitmap: Bitmap,
+        strokesData: com.an.notes.core.common.model.SavedDrawingData? = null,
+        existingId: String? = null,
+    ): NoteAttachment? = runCatching {
+        val id = existingId?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
         val outFile = File(dir(context), "draw_$id.png")
         FileOutputStream(outFile).use { stream ->
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+        }
+        if (strokesData != null) {
+            val strokesFile = strokesFileFor(context, outFile.absolutePath)
+            strokesFile.writeText(com.an.notes.core.common.model.AppJson.encodeDrawing(strokesData))
         }
         NoteAttachment(
             id = id,
@@ -64,6 +73,18 @@ object AttachmentStorage {
             createdAt = System.currentTimeMillis(),
         )
     }.getOrNull()
+
+    fun loadDrawingStrokes(context: Context, imagePath: String): com.an.notes.core.common.model.SavedDrawingData? = runCatching {
+        val baseDir = dir(context).canonicalPath
+        val strokesFile = strokesFileFor(context, imagePath)
+        if (!strokesFile.exists() || !strokesFile.canonicalPath.startsWith(baseDir)) return@runCatching null
+        com.an.notes.core.common.model.AppJson.decodeDrawing(strokesFile.readText())
+    }.getOrNull()
+
+    private fun strokesFileFor(context: Context, imagePath: String): File {
+        val baseName = File(imagePath).nameWithoutExtension
+        return File(dir(context), "$baseName.strokes.json")
+    }
 
     /** Tạo đường dẫn file `.m4a` mới cho bản ghi âm. */
     fun newAudioFile(context: Context): Pair<String, File> {
@@ -79,6 +100,10 @@ object AttachmentStorage {
         runCatching {
             if (target.exists() && target.canonicalPath.startsWith(baseDir)) {
                 target.delete()
+            }
+            val companion = strokesFileFor(context, path)
+            if (companion.exists() && companion.canonicalPath.startsWith(baseDir)) {
+                companion.delete()
             }
         }
     }

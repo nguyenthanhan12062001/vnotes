@@ -226,4 +226,36 @@
     <string name="editor_export_markdown">Markdown (.md)</string>
     <string name="editor_export_txt">Plain text (.txt)</string>
     <string name="editor_export_error">Could not export note.</string>
+
+    <string name="editor_drawing_highlighter">Highlighter</string>
+    <string name="editor_drawing_line">Line</string>
+    <string name="editor_drawing_rect">Rectangle</string>
+    <string name="editor_drawing_circle">Circle</string>
+    <string name="editor_drawing_arrow">Arrow</string>
+    <string name="editor_drawing_pan">Zoom / Pan</string>
+    <string name="editor_drawing_edit">Edit drawing</string>
+
+    <string name="editor_decorate_title">Decorate page</string>
+    <string name="editor_decorate_washi">Washi tape</string>
+    <string name="editor_decorate_bookmark">Bookmark ribbon</string>
+    <string name="editor_decorate_sticker">Page sticker</string>
+
+    <string name="editor_outline_sheet_title">Outline &amp; Links</string>
+    <string name="editor_tab_toc">Outline (%1$d)</string>
+    <string name="editor_tab_links">Links (%1$d)</string>
+    <string name="editor_tab_backlinks">Backlinks (%1$d)</string>
+    <string name="editor_toc_empty">Add H1–H3 headings to generate an automatic table of contents.</string>
+    <string name="editor_insert_wiki_link">Insert [[note link]]</string>
+    <string name="editor_links_empty">Type [[Note title]] in your note or tap the button above to link notes.</string>
+    <string name="editor_link_open_existing">Open linked note</string>
+    <string name="editor_link_create_new">Note does not exist yet — tap to create</string>
+    <string name="editor_backlinks_empty">No other notes link to this note yet.</string>
+
+    <string name="editor_zen_enter">Zen focus mode</string>
+    <string name="editor_zen_exit">Exit Zen focus mode</string>
+    <string name="editor_zen_exit_label">Zen • %1$d words • Tap to exit</string>
+
+    <string name="editor_reminder_custom">Pick custom date &amp; time</string>
+    <string name="editor_reminder_next_time">Next: time</string>
+    <string name="editor_reminder_pick_time">Select time</string>
 </resources>

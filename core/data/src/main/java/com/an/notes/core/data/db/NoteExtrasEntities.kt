@@ -89,3 +89,26 @@ interface NoteTemplateDao {
     @Query("DELETE FROM note_templates WHERE id = :id")
     suspend fun deleteById(id: Long)
 }
+
+/** Thông tin bìa tùy chỉnh cho từng sổ tay (màu bìa, chất liệu, nhãn gáy sách). */
+@Entity(tableName = "notebooks")
+data class NotebookEntity(
+    @PrimaryKey
+    val name: String,
+    val coverColor: Int = 0,
+    val coverStyle: String = "LEATHER",
+    val spineLabel: String = "",
+)
+
+@Dao
+interface NotebookDao {
+
+    @Query("SELECT * FROM notebooks ORDER BY name COLLATE NOCASE ASC")
+    fun observeAll(): Flow<List<NotebookEntity>>
+
+    @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
+    suspend fun upsert(notebook: NotebookEntity)
+
+    @Query("DELETE FROM notebooks WHERE name = :name")
+    suspend fun deleteByName(name: String)
+}

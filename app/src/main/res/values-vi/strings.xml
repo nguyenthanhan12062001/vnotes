@@ -11,4 +11,16 @@
     <string name="app_lock_prompt_subtitle">Xác thực để truy cập ghi chú của bạn</string>
     <string name="app_lock_unlock_button">Mở khoá</string>
     <string name="app_lock_unavailable">Không xác thực được trên thiết bị này.</string>
+
+    <string name="shortcut_new_note">Ghi chú mới</string>
+    <string name="shortcut_new_checklist">Danh sách việc</string>
+    <string name="shortcut_new_drawing">Vẽ nhanh</string>
+    <string name="shortcut_search">Tìm ghi chú</string>
+    <string name="tile_quick_note">Ghi chú nhanh</string>
+    <string name="sticky_widget_label">Giấy nhớ VNotes</string>
+    <string name="sticky_widget_empty">Chưa chọn ghi chú nào (hoặc ghi chú đang khoá).</string>
+    <string name="sticky_config_title">Chọn ghi chú ghim lên màn hình</string>
+    <string name="checklist_widget_label">Danh sách việc nhanh</string>
+    <string name="checklist_widget_empty">Chưa có danh sách việc nào. Nhấn ＋ để tạo mới.</string>
+    <string name="tablet_select_note_hint">Chọn một ghi chú ở danh sách bên trái hoặc tạo ghi chú mới</string>
 </resources>

@@ -107,6 +107,8 @@ class VNotesWidgetProvider : AppWidgetProvider() {
         const val EXTRA_QUICK_ACTION = "com.an.notes.extra.QUICK_ACTION"
         const val ACTION_NEW_NOTE = "new_note"
         const val ACTION_NEW_CHECKLIST = "new_checklist"
+        const val ACTION_NEW_DRAWING = "new_drawing"
+        const val ACTION_SEARCH = "search"
 
         fun requestRefresh(context: Context) {
             runCatching {
@@ -120,6 +122,12 @@ class VNotesWidgetProvider : AppWidgetProvider() {
                     context.sendBroadcast(intent)
                 }
             }
+        }
+
+        fun refreshAll(context: Context) {
+            requestRefresh(context)
+            StickyNoteWidgetProvider.requestRefresh(context)
+            ChecklistWidgetProvider.requestRefresh(context)
         }
     }
 }

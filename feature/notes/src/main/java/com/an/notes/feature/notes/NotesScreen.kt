@@ -71,17 +71,25 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material.icons.filled.Bookmarks
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import com.an.notes.core.common.settings.AppStyle
+import com.an.notes.core.common.settings.NotebookCoverStyle
 import com.an.notes.core.common.settings.NotesViewMode
 import com.an.notes.core.data.db.NoteTemplateEntity
 import com.an.notes.core.data.db.NoteWithTags
+import com.an.notes.core.data.db.NotebookEntity
 import com.an.notes.core.ui.R as CoreR
 import com.an.notes.core.ui.theme.LocalAppStyle
 import com.an.notes.core.ui.theme.LocalPaperPattern
+import com.an.notes.core.ui.theme.NotebookCoverCard
 import com.an.notes.core.ui.theme.notebookPaper
 
 /**
@@ -129,14 +137,28 @@ fun NotesScreen(
     onBatchDeleteForever: () -> Unit = {},
     onNewFromTemplate: (Long) -> Unit = {},
     onDeleteTemplate: (Long) -> Unit = {},
+    notebookCovers: Map<String, NotebookEntity> = emptyMap(),
+    onSaveNotebookCover: (NotebookEntity) -> Unit = {},
+    requestFocusSearch: Boolean = false,
+    onSearchFocusConsumed: () -> Unit = {},
 ) {
     var sheetNote by remember { mutableStateOf<NoteWithTags?>(null) }
     var notebookTargetId by remember { mutableStateOf<Long?>(null) }
+    var editingNotebookCover by remember { mutableStateOf<String?>(null) }
     var showBatchNotebookDialog by remember { mutableStateOf(false) }
     var showBatchColorSheet by remember { mutableStateOf(false) }
     var showColorFilters by remember { mutableStateOf(false) }
     var showTemplatesSheet by remember { mutableStateOf(false) }
+    var showCalendarView by remember { mutableStateOf(false) }
+    val searchFocusRequester = remember { FocusRequester() }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    LaunchedEffect(requestFocusSearch) {
+        if (requestFocusSearch) {
+            runCatching { searchFocusRequester.requestFocus() }
+            onSearchFocusConsumed()
+        }
+    }
     val appStyle = LocalAppStyle.current
     val paperPattern = LocalPaperPattern.current
     val isNotebookMode = appStyle == AppStyle.NOTEBOOK
@@ -210,8 +232,14 @@ fun NotesScreen(
                 KeepSearchBar(
                     query = state.query,
                     viewMode = viewMode,
+                    showCalendarView = showCalendarView,
+                    searchFocusRequester = searchFocusRequester,
                     onQuery = onQuery,
-                    onToggleViewMode = onToggleViewMode,
+                    onToggleViewMode = {
+                        showCalendarView = false
+                        onToggleViewMode()
+                    },
+                    onToggleCalendarView = { showCalendarView = !showCalendarView },
                     onSettings = onSettings,
                 )
             }
@@ -240,11 +268,23 @@ fun NotesScreen(
             }
 
             if (notebooks.isNotEmpty()) {
-                NotebookFilterRow(
-                    notebooks = notebooks,
-                    selectedNotebook = state.selectedNotebook,
-                    onNotebookFilter = onNotebookFilter,
-                )
+                if (isNotebookMode && !showCalendarView) {
+                    NotebookCoversShelf(
+                        notebooks = notebooks,
+                        notes = state.notes,
+                        covers = notebookCovers,
+                        selectedNotebook = state.selectedNotebook,
+                        onSelectNotebook = onNotebookFilter,
+                        onEditCover = { editingNotebookCover = it },
+                    )
+                } else {
+                    NotebookFilterRow(
+                        notebooks = notebooks,
+                        selectedNotebook = state.selectedNotebook,
+                        onNotebookFilter = onNotebookFilter,
+                        onEditSelectedCover = { state.selectedNotebook?.let { editingNotebookCover = it } },
+                    )
+                }
             }
 
             if (tags.isNotEmpty()) {
@@ -255,7 +295,15 @@ fun NotesScreen(
                 )
             }
 
-            if (state.notes.isEmpty()) {
+            if (showCalendarView) {
+                CalendarNotesView(
+                    notes = state.notes,
+                    onOpen = onOpen,
+                    onLongClick = { row ->
+                        if (state.isSelectionMode) onToggleSelect(row.note.id) else sheetNote = row
+                    },
+                )
+            } else if (state.notes.isEmpty()) {
                 EmptyState(filter = state.filter, hasQuery = state.query.isNotBlank())
             } else if (viewMode == NotesViewMode.GRID) {
                 LazyVerticalStaggeredGrid(
@@ -273,6 +321,7 @@ fun NotesScreen(
                             NoteCard(
                                 row = row,
                                 isSelected = row.note.id in state.selectedIds,
+                                searchQuery = state.query,
                                 onClick = {
                                     if (state.isSelectionMode) onToggleSelect(row.note.id) else onOpen(row.note.id)
                                 },
@@ -291,6 +340,7 @@ fun NotesScreen(
                             NoteCard(
                                 row = row,
                                 isSelected = row.note.id in state.selectedIds,
+                                searchQuery = state.query,
                                 onClick = {
                                     if (state.isSelectionMode) onToggleSelect(row.note.id) else onOpen(row.note.id)
                                 },
@@ -304,6 +354,7 @@ fun NotesScreen(
                             NoteCard(
                                 row = row,
                                 isSelected = row.note.id in state.selectedIds,
+                                searchQuery = state.query,
                                 onClick = {
                                     if (state.isSelectionMode) onToggleSelect(row.note.id) else onOpen(row.note.id)
                                 },
@@ -326,6 +377,7 @@ fun NotesScreen(
                             NoteCard(
                                 row = row,
                                 isSelected = row.note.id in state.selectedIds,
+                                searchQuery = state.query,
                                 onClick = {
                                     if (state.isSelectionMode) onToggleSelect(row.note.id) else onOpen(row.note.id)
                                 },
@@ -344,6 +396,7 @@ fun NotesScreen(
                             NoteCard(
                                 row = row,
                                 isSelected = row.note.id in state.selectedIds,
+                                searchQuery = state.query,
                                 onClick = {
                                     if (state.isSelectionMode) onToggleSelect(row.note.id) else onOpen(row.note.id)
                                 },
@@ -357,6 +410,7 @@ fun NotesScreen(
                             NoteCard(
                                 row = row,
                                 isSelected = row.note.id in state.selectedIds,
+                                searchQuery = state.query,
                                 onClick = {
                                     if (state.isSelectionMode) onToggleSelect(row.note.id) else onOpen(row.note.id)
                                 },
@@ -445,14 +499,34 @@ fun NotesScreen(
             onDeleteTemplate = onDeleteTemplate,
         )
     }
+
+    val coverTarget = editingNotebookCover
+    if (coverTarget != null) {
+        val count = remember(state.notes, coverTarget) {
+            state.notes.count { it.note.notebook == coverTarget }
+        }
+        NotebookCoverDialog(
+            notebookName = coverTarget,
+            noteCount = count,
+            existing = notebookCovers[coverTarget],
+            onDismiss = { editingNotebookCover = null },
+            onSave = { updated ->
+                onSaveNotebookCover(updated)
+                editingNotebookCover = null
+            },
+        )
+    }
 }
 
 @Composable
 private fun KeepSearchBar(
     query: String,
     viewMode: NotesViewMode,
+    showCalendarView: Boolean,
+    searchFocusRequester: FocusRequester,
     onQuery: (String) -> Unit,
     onToggleViewMode: () -> Unit,
+    onToggleCalendarView: () -> Unit,
     onSettings: () -> Unit,
 ) {
     Surface(
@@ -502,6 +576,7 @@ private fun KeepSearchBar(
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .focusRequester(searchFocusRequester)
                         .testTag("search_input"),
                 )
             }
@@ -513,6 +588,17 @@ private fun KeepSearchBar(
                         modifier = Modifier.size(20.dp),
                     )
                 }
+            }
+            IconButton(
+                onClick = onToggleCalendarView,
+                modifier = Modifier.testTag("toggle_calendar_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.CalendarMonth,
+                    contentDescription = stringResource(R.string.notes_cd_calendar),
+                    tint = if (showCalendarView) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(21.dp),
+                )
             }
             IconButton(
                 onClick = onToggleViewMode,
@@ -706,10 +792,72 @@ private fun NotesFilterRow(
 }
 
 @Composable
+private fun NotebookCoversShelf(
+    notebooks: List<String>,
+    notes: List<NoteWithTags>,
+    covers: Map<String, NotebookEntity>,
+    selectedNotebook: String?,
+    onSelectNotebook: (String?) -> Unit,
+    onEditCover: (String) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 4.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.notebook_covers_title),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 18.dp, bottom = 4.dp),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            notebooks.forEachIndexed { idx, nb ->
+                val meta = covers[nb]
+                val count = remember(notes, nb) { notes.count { it.note.notebook == nb } }
+                val isSelected = selectedNotebook == nb
+                Box {
+                    NotebookCoverCard(
+                        name = nb,
+                        noteCount = count,
+                        coverColorIndex = meta?.coverColor ?: (idx % 12),
+                        coverStyle = NotebookCoverStyle.fromName(meta?.coverStyle),
+                        spineLabel = meta?.spineLabel ?: "",
+                        selected = isSelected,
+                        onClick = { onSelectNotebook(if (isSelected) null else nb) },
+                    )
+                    IconButton(
+                        onClick = { onEditCover(nb) },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .testTag("edit_notebook_cover_$idx"),
+                    ) {
+                        Icon(
+                            Icons.Default.Edit,
+                            contentDescription = stringResource(R.string.notebook_cover_edit_cd),
+                            tint = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.9f),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun NotebookFilterRow(
     notebooks: List<String>,
     selectedNotebook: String?,
     onNotebookFilter: (String?) -> Unit,
+    onEditSelectedCover: () -> Unit = {},
 ) {
     Row(
         modifier = Modifier
@@ -717,6 +865,7 @@ private fun NotebookFilterRow(
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = 14.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         notebooks.forEach { nb ->
             val selected = selectedNotebook == nb
@@ -733,6 +882,19 @@ private fun NotebookFilterRow(
                 ),
                 label = { Text(nb) },
             )
+        }
+        if (selectedNotebook != null) {
+            IconButton(
+                onClick = onEditSelectedCover,
+                modifier = Modifier.testTag("edit_selected_notebook_cover_button"),
+            ) {
+                Icon(
+                    Icons.Default.Edit,
+                    contentDescription = stringResource(R.string.notebook_cover_edit_cd),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }

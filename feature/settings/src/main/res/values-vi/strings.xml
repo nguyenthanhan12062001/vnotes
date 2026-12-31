@@ -17,6 +17,8 @@
     <string name="settings_paper_grid">Ô ly</string>
     <string name="settings_paper_dotted">Chấm bi</string>
     <string name="settings_paper_blank">Giấy trơn</string>
+    <string name="settings_page_flip_sound">Âm thanh lật trang</string>
+    <string name="settings_page_flip_sound_desc">Phát tiếng giấy nhẹ khi mở ghi chú ở chế độ Sổ tay</string>
 
     <string name="settings_section_security">Bảo mật</string>
     <string name="settings_app_lock_title">Khoá ứng dụng</string>

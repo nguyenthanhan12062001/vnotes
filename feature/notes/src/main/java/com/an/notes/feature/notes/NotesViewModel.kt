@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.an.notes.core.common.text.SearchKey
 import com.an.notes.core.data.db.NoteTemplateEntity
 import com.an.notes.core.data.db.NoteWithTags
+import com.an.notes.core.data.db.NotebookEntity
 import com.an.notes.core.data.repository.NotesRepository
 import com.an.notes.core.data.reminder.ReminderScheduler
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -90,6 +91,10 @@ class NotesViewModel(
 
     val notebooks: StateFlow<List<String>> = repository.observeNotebooks()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val notebookCovers: StateFlow<Map<String, NotebookEntity>> = repository.observeNotebookCovers()
+        .map { list -> list.associateBy { it.name } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     val templates: StateFlow<List<NoteTemplateEntity>> = repository.observeTemplates()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -244,6 +249,10 @@ class NotesViewModel(
         viewModelScope.launch { repository.deleteTemplate(id) }
     }
 
+    fun saveNotebookCover(cover: NotebookEntity) {
+        viewModelScope.launch { repository.saveNotebookCover(cover) }
+    }
+
     private fun buildState(
         all: List<NoteWithTags>,
         f: CoreFilters,
@@ -270,10 +279,15 @@ class NotesViewModel(
             .filter { row ->
                 if (needle.isEmpty()) return@filter true
                 val note = row.note
-                val key = note.searchKey.ifEmpty {
-                    SearchKey.forNote(note.title, note.body, note.locked)
-                }
-                SearchKey.matches(key, needle)
+                val deepKey = SearchKey.forNote(
+                    title = note.title,
+                    body = note.body,
+                    locked = note.locked,
+                    checklistJson = note.checklist,
+                    tablesJson = note.tablesJson,
+                    notebook = note.notebook,
+                )
+                SearchKey.matches(deepKey, needle)
             }
             .sortedWith(comparator(f.sort))
             .toList()

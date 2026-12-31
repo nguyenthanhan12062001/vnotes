@@ -48,6 +48,9 @@ data class EditorUiState(
     /** Tên enum NoteFont (rỗng = dùng phông mặc định của app). */
     val fontKey: String = "",
     val notebook: String = "",
+    val bookmarkColor: Int = 0,
+    val washiTape: Int = 0,
+    val sticker: String = "",
     val tags: List<String> = emptyList(),
     val attachments: List<NoteAttachment> = emptyList(),
     val tables: List<NoteTable> = emptyList(),
@@ -82,12 +85,16 @@ class EditorViewModel(
     private val noteId: Long,
     private val initialType: String = NoteEntity.TYPE_TEXT,
     private val initialTemplateId: Long = 0L,
+    private val initialTitle: String = "",
+    private val initialBody: String = "",
 ) : ViewModel() {
 
     val revisionsFlow: Flow<List<NoteRevisionEntity>> =
         if (noteId > 0L) repository.observeRevisions(noteId) else emptyFlow()
 
     val notebooksFlow: Flow<List<String>> = repository.observeNotebooks()
+
+    val allNotesFlow = repository.observeAll()
 
     var state by mutableStateOf(EditorUiState())
         private set
@@ -143,7 +150,11 @@ class EditorViewModel(
             } else {
                 emptyList()
             }
+            val initDoc = if (initialBody.isNotBlank()) RichDocumentCodec.decode(initialBody) else RichDocument()
             state = EditorUiState(
+                title = initialTitle.take(Sanitizer.MAX_TITLE),
+                body = if (initialBody.isNotBlank()) RichDocumentCodec.encode(initDoc) else "",
+                richDoc = initDoc,
                 type = if (initialType == NoteEntity.TYPE_CHECKLIST) {
                     NoteEntity.TYPE_CHECKLIST
                 } else {
@@ -179,6 +190,9 @@ class EditorViewModel(
                 color = n.color.coerceIn(0, COLOR_COUNT - 1),
                 fontKey = NoteFont.fromName(n.fontKey)?.name ?: "",
                 notebook = n.notebook,
+                bookmarkColor = n.bookmarkColor.coerceIn(0, 6),
+                washiTape = n.washiTape.coerceIn(0, 6),
+                sticker = n.sticker,
                 tags = row.tags.map { it.name },
                 attachments = if (n.locked) emptyList() else AppJson.decodeAttachments(n.attachmentsJson),
                 tables = if (n.locked) emptyList() else AppJson.decodeTables(n.tablesJson),
@@ -742,10 +756,29 @@ class EditorViewModel(
         state = state.copy(notebook = name.trim().take(40))
     }
 
+    fun setBookmarkColor(color: Int) {
+        state = state.copy(bookmarkColor = color.coerceIn(0, 6))
+    }
+
+    fun setWashiTape(style: Int) {
+        state = state.copy(washiTape = style.coerceIn(0, 6))
+    }
+
+    fun setSticker(sticker: String) {
+        state = state.copy(sticker = sticker.trim().take(8))
+    }
+
     fun addAttachment(attachment: NoteAttachment) {
         if (state.contentHidden) return
         if (state.attachments.size >= AppJson.MAX_ATTACHMENTS) return
         state = state.copy(attachments = state.attachments + attachment)
+    }
+
+    fun replaceAttachment(attachment: NoteAttachment) {
+        if (state.contentHidden) return
+        state = state.copy(
+            attachments = state.attachments.map { if (it.id == attachment.id) attachment else it },
+        )
     }
 
     fun removeAttachment(id: String) {
@@ -1006,6 +1039,9 @@ class EditorViewModel(
             color = snapshot.color.coerceIn(0, COLOR_COUNT - 1),
             fontKey = NoteFont.fromName(snapshot.fontKey)?.name ?: "",
             notebook = snapshot.notebook.trim().take(40),
+            bookmarkColor = snapshot.bookmarkColor.coerceIn(0, 6),
+            washiTape = snapshot.washiTape.coerceIn(0, 6),
+            sticker = snapshot.sticker.trim().take(8),
             attachmentsJson = AppJson.encodeAttachments(snapshot.attachments),
             tablesJson = tablesToStore,
             pinned = snapshot.pinned,

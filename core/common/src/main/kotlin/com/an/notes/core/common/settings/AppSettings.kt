@@ -30,6 +30,16 @@ enum class PaperPattern {
     }
 }
 
+/** Chất liệu bìa sổ tay tùy chỉnh. */
+enum class NotebookCoverStyle {
+    LEATHER, LINEN, KRAFT, MARBLE;
+
+    companion object {
+        fun fromName(raw: String?): NotebookCoverStyle =
+            entries.firstOrNull { it.name == raw } ?: LEATHER
+    }
+}
+
 /** Chu kỳ lặp lại nhắc hẹn ghi chú. */
 enum class RepeatMode {
     NONE, DAILY, WEEKLY, MONTHLY;

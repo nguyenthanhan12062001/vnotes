@@ -4,7 +4,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Draw
@@ -14,6 +16,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Label
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Mic
@@ -67,6 +70,9 @@ fun EditorTopBarActions(
     onOpenHistory: () -> Unit = {},
     onExport: () -> Unit = {},
     onSaveTemplate: () -> Unit = {},
+    onDecorate: () -> Unit = {},
+    onOpenOutlineLinks: () -> Unit = {},
+    onToggleZen: () -> Unit = {},
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
 
@@ -231,6 +237,31 @@ fun EditorTopBarActions(
                 label = stringResource(R.string.editor_menu_insert_table),
                 onClick = {
                     onInsertTable()
+                    menuExpanded = false
+                },
+            )
+            HorizontalDivider()
+            MenuAction(
+                icon = Icons.Default.AutoAwesome,
+                label = stringResource(R.string.editor_decorate_title),
+                onClick = {
+                    onDecorate()
+                    menuExpanded = false
+                },
+            )
+            MenuAction(
+                icon = Icons.Default.Link,
+                label = stringResource(R.string.editor_outline_sheet_title),
+                onClick = {
+                    onOpenOutlineLinks()
+                    menuExpanded = false
+                },
+            )
+            MenuAction(
+                icon = Icons.Default.CenterFocusStrong,
+                label = stringResource(R.string.editor_zen_enter),
+                onClick = {
+                    onToggleZen()
                     menuExpanded = false
                 },
             )

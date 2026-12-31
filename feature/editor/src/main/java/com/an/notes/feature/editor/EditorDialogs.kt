@@ -19,16 +19,22 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.TextSnippet
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -77,6 +83,7 @@ fun TagDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
 /**
  * Hộp thoại chọn nhắc hẹn theo mốc có sẵn, kèm chu kỳ lặp (Hằng ngày / Hằng tuần / Hằng tháng).
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReminderDialog(
     current: Long?,
@@ -85,6 +92,10 @@ fun ReminderDialog(
     onPick: (Long?, RepeatMode) -> Unit,
 ) {
     var selectedRepeat by remember(currentRepeat) { mutableStateOf(currentRepeat) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
+    var pendingDateMillis by remember { mutableStateOf<Long?>(null) }
+
     val now = System.currentTimeMillis()
     val presets = listOf(
         stringResource(R.string.editor_reminder_in_15_min) to now + 15 * 60_000L,
@@ -94,6 +105,70 @@ fun ReminderDialog(
         stringResource(R.string.editor_reminder_tomorrow_8) to tomorrowAt(hour = 8, minute = 0),
     )
     val locale = Locale.getDefault()
+
+    if (showDatePicker) {
+        val dateState = rememberDatePickerState(initialSelectedDateMillis = current ?: now)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    val picked = dateState.selectedDateMillis
+                    if (picked != null) {
+                        pendingDateMillis = picked
+                        showDatePicker = false
+                        showTimePicker = true
+                    }
+                }) { Text(stringResource(R.string.editor_reminder_next_time)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text(stringResource(CoreR.string.action_cancel))
+                }
+            },
+        ) {
+            DatePicker(state = dateState)
+        }
+        return
+    }
+
+    if (showTimePicker) {
+        val calNow = remember { Calendar.getInstance() }
+        val timeState = rememberTimePickerState(
+            initialHour = calNow.get(Calendar.HOUR_OF_DAY),
+            initialMinute = calNow.get(Calendar.MINUTE),
+            is24Hour = true,
+        )
+        AlertDialog(
+            onDismissRequest = { showTimePicker = false },
+            title = { Text(stringResource(R.string.editor_reminder_pick_time)) },
+            text = { TimePicker(state = timeState) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val base = pendingDateMillis ?: now
+                    val utcCal = Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+                        timeInMillis = base
+                    }
+                    val localCal = Calendar.getInstance().apply {
+                        set(Calendar.YEAR, utcCal.get(Calendar.YEAR))
+                        set(Calendar.MONTH, utcCal.get(Calendar.MONTH))
+                        set(Calendar.DAY_OF_MONTH, utcCal.get(Calendar.DAY_OF_MONTH))
+                        set(Calendar.HOUR_OF_DAY, timeState.hour)
+                        set(Calendar.MINUTE, timeState.minute)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }
+                    showTimePicker = false
+                    onPick(localCal.timeInMillis, selectedRepeat)
+                }) { Text(stringResource(CoreR.string.action_save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimePicker = false }) {
+                    Text(stringResource(CoreR.string.action_cancel))
+                }
+            },
+        )
+        return
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -136,6 +211,13 @@ fun ReminderDialog(
                         onClick = { onPick(millis, selectedRepeat) },
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(label) }
+                }
+                Spacer(Modifier.height(4.dp))
+                OutlinedButton(
+                    onClick = { showDatePicker = true },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.editor_reminder_custom))
                 }
             }
         },

@@ -44,6 +44,7 @@ class SettingsViewModel(
     val appStyle: StateFlow<AppStyle> = settingsStore.appStyle
     val paperPattern: StateFlow<PaperPattern> = settingsStore.paperPattern
     val appLockEnabled: StateFlow<Boolean> = settingsStore.appLockEnabled
+    val pageFlipSound: StateFlow<Boolean> = settingsStore.pageFlipSound
 
     fun setThemeMode(mode: ThemeMode) = settingsStore.setThemeMode(mode)
 
@@ -58,6 +59,8 @@ class SettingsViewModel(
     fun setPaperPattern(pattern: PaperPattern) = settingsStore.setPaperPattern(pattern)
 
     fun setAppLockEnabled(enabled: Boolean) = settingsStore.setAppLockEnabled(enabled)
+
+    fun setPageFlipSound(enabled: Boolean) = settingsStore.setPageFlipSound(enabled)
 
     fun clearMessage() {
         message = null

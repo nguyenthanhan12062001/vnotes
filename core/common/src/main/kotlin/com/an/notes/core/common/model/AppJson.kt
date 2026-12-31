@@ -51,6 +51,12 @@ object AppJson {
     fun decodePayload(raw: String): ExportPayload? =
         runCatching { json.decodeFromString<ExportPayload>(raw) }.getOrNull()
 
+    fun encodeDrawing(data: SavedDrawingData): String = json.encodeToString(data)
+
+    fun decodeDrawing(raw: String?): SavedDrawingData? =
+        if (raw.isNullOrBlank()) null
+        else runCatching { json.decodeFromString<SavedDrawingData>(raw) }.getOrNull()
+
     const val MAX_ATTACHMENTS = 30
     const val MAX_TABLES = 10
 }

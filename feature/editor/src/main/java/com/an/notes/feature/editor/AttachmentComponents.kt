@@ -6,9 +6,11 @@ import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,13 +30,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,8 +54,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -65,18 +72,31 @@ import com.an.notes.core.data.media.AttachmentStorage
 import kotlinx.coroutines.delay
 import java.io.File
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.sin
 
-/** Bộ thu âm offline (.m4a AAC) an toàn vòng đời. */
+private val PLAYBACK_SPEEDS = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+
+/** Bộ thu âm offline (.m4a AAC) an toàn vòng đời, kèm thu mẫu biên độ sóng âm. */
 class VoiceRecorderController(private val context: Context) {
     private var recorder: MediaRecorder? = null
     private var currentId: String = ""
     private var currentFile: File? = null
     private var startedAt: Long = 0L
+    private val amplitudeSamples = ArrayList<Float>()
 
     val isRecording: Boolean get() = recorder != null
 
+    fun sampleAmplitude(): Float {
+        val rec = recorder ?: return 0f
+        val norm = runCatching { (rec.maxAmplitude / 18_000f).coerceIn(0.08f, 1f) }.getOrDefault(0.15f)
+        amplitudeSamples.add(norm)
+        return norm
+    }
+
     fun start(): Boolean = runCatching {
         stopAndDiscard()
+        amplitudeSamples.clear()
         val (id, file) = AttachmentStorage.newAudioFile(context)
         currentId = id
         currentFile = file
@@ -109,8 +129,10 @@ class VoiceRecorderController(private val context: Context) {
         val file = currentFile
         val id = currentId
         val duration = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
+        val wave = downsampleWaveform(amplitudeSamples, 36)
         recorder = null
         currentFile = null
+        amplitudeSamples.clear()
         return runCatching {
             rec.stop()
             rec.release()
@@ -121,6 +143,7 @@ class VoiceRecorderController(private val context: Context) {
                     path = file.absolutePath,
                     durationMs = duration,
                     createdAt = System.currentTimeMillis(),
+                    waveform = wave,
                 )
             } else {
                 null
@@ -137,6 +160,7 @@ class VoiceRecorderController(private val context: Context) {
         val file = currentFile
         recorder = null
         currentFile = null
+        amplitudeSamples.clear()
         if (rec != null) {
             runCatching { rec.stop() }
             runCatching { rec.release() }
@@ -147,17 +171,44 @@ class VoiceRecorderController(private val context: Context) {
     }
 }
 
-/** Thanh trạng thái đang ghi âm giọng nói. */
+private fun downsampleWaveform(samples: List<Float>, targetCount: Int): List<Float> {
+    if (samples.isEmpty()) return emptyList()
+    if (samples.size <= targetCount) return samples.map { it.coerceIn(0.1f, 1f) }
+    val step = samples.size.toFloat() / targetCount.toFloat()
+    return List(targetCount) { i ->
+        val start = (i * step).toInt()
+        val end = ((i + 1) * step).toInt().coerceAtLeast(start + 1).coerceAtMost(samples.size)
+        var maxV = 0.1f
+        for (j in start until end) {
+            if (samples[j] > maxV) maxV = samples[j]
+        }
+        maxV.coerceIn(0.1f, 1f)
+    }
+}
+
+private fun fallbackWaveformFor(id: String, count: Int = 34): List<Float> {
+    val seed = id.hashCode()
+    return List(count) { i ->
+        val wave = abs(sin((i * 0.48 + seed * 0.03))).toFloat()
+        (0.22f + wave * 0.7f).coerceIn(0.18f, 0.95f)
+    }
+}
+
+/** Thanh trạng thái đang ghi âm giọng nói kèm sóng âm động trực tiếp. */
 @Composable
 fun ActiveRecordingBanner(
+    recorder: VoiceRecorderController? = null,
     onStopSave: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    var elapsedSec by remember { mutableIntStateOf(0) }
+    var elapsedMs by remember { mutableLongStateOf(0L) }
+    var liveBars by remember { mutableStateOf(List(16) { 0.2f }) }
     LaunchedEffect(Unit) {
         while (true) {
-            delay(1_000L)
-            elapsedSec++
+            delay(160L)
+            elapsedMs += 160L
+            val amp = recorder?.sampleAmplitude() ?: (0.2f + abs(sin(elapsedMs / 250.0)).toFloat() * 0.65f)
+            liveBars = (liveBars.drop(1) + amp)
         }
     }
     Surface(
@@ -180,14 +231,34 @@ fun ActiveRecordingBanner(
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.error),
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(8.dp))
             Text(
-                text = stringResource(R.string.editor_recording_label, formatDuration(elapsedSec * 1_000L)),
+                text = stringResource(R.string.editor_recording_label, formatDuration(elapsedMs)),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onErrorContainer,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
             )
+            Spacer(Modifier.width(10.dp))
+            val barColor = MaterialTheme.colorScheme.error
+            Canvas(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(22.dp),
+            ) {
+                val count = liveBars.size
+                val slot = size.width / count.coerceAtLeast(1)
+                val barW = (slot * 0.55f).coerceAtLeast(2f)
+                liveBars.forEachIndexed { idx, v ->
+                    val bh = (size.height * v).coerceAtLeast(4f)
+                    val x = idx * slot + (slot - barW) / 2f
+                    drawRoundRect(
+                        color = barColor.copy(alpha = 0.85f),
+                        topLeft = Offset(x, (size.height - bh) / 2f),
+                        size = Size(barW, bh),
+                        cornerRadius = CornerRadius(barW, barW),
+                    )
+                }
+            }
             IconButton(onClick = onCancel) {
                 Icon(
                     Icons.Default.Close,
@@ -206,11 +277,12 @@ fun ActiveRecordingBanner(
     }
 }
 
-/** Dải ảnh & bản vẽ đính kèm của ghi chú. */
+/** Dải ảnh & bản vẽ đính kèm của ghi chú (cho phép mở lại chỉnh sửa bản vẽ vector). */
 @Composable
 fun AttachmentGallery(
     attachments: List<NoteAttachment>,
     onRemove: (NoteAttachment) -> Unit,
+    onEditDrawing: ((NoteAttachment) -> Unit)? = null,
 ) {
     val visuals = remember(attachments) {
         attachments.filter { it.type == AttachmentType.IMAGE || it.type == AttachmentType.DRAWING }
@@ -227,13 +299,13 @@ fun AttachmentGallery(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         visuals.forEach { item ->
-            val bitmap = remember(item.path) {
+            val bitmap = remember(item.path, item.createdAt) {
                 val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
                 runCatching { BitmapFactory.decodeFile(item.path, opts) }.getOrNull()
             }
             Box(
                 modifier = Modifier
-                    .size(width = 132.dp, height = 104.dp)
+                    .size(width = 140.dp, height = 106.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
                     .clickable { previewItem = item },
@@ -254,7 +326,7 @@ fun AttachmentGallery(
                             .align(Alignment.BottomStart)
                             .padding(6.dp),
                         shape = RoundedCornerShape(8.dp),
-                        color = Color.Black.copy(alpha = 0.55f),
+                        color = Color.Black.copy(alpha = 0.58f),
                     ) {
                         Icon(
                             Icons.Default.Draw,
@@ -264,6 +336,26 @@ fun AttachmentGallery(
                                 .padding(4.dp)
                                 .size(13.dp),
                         )
+                    }
+                    if (onEditDrawing != null) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .minimumInteractiveComponentSize()
+                                .size(28.dp)
+                                .padding(4.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.62f))
+                                .clickable { onEditDrawing(item) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Default.Edit,
+                                contentDescription = stringResource(R.string.editor_drawing_edit),
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
                     }
                 }
                 Box(
@@ -289,7 +381,7 @@ fun AttachmentGallery(
     }
 
     previewItem?.let { item ->
-        val fullBmp = remember(item.path) {
+        val fullBmp = remember(item.path, item.createdAt) {
             runCatching { BitmapFactory.decodeFile(item.path) }.getOrNull()
         }
         Dialog(
@@ -313,24 +405,41 @@ fun AttachmentGallery(
                             .padding(16.dp),
                     )
                 }
-                IconButton(
-                    onClick = { previewItem = null },
+                Row(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(16.dp),
                 ) {
-                    Icon(
-                        Icons.Default.Close,
-                        contentDescription = stringResource(R.string.editor_drawing_cancel),
-                        tint = Color.White,
-                    )
+                    if (item.type == AttachmentType.DRAWING && onEditDrawing != null) {
+                        IconButton(onClick = {
+                            previewItem = null
+                            onEditDrawing(item)
+                        }) {
+                            Icon(
+                                Icons.Default.Edit,
+                                contentDescription = stringResource(R.string.editor_drawing_edit),
+                                tint = Color.White,
+                            )
+                        }
+                    }
+                    IconButton(onClick = { previewItem = null }) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = stringResource(R.string.editor_drawing_cancel),
+                            tint = Color.White,
+                        )
+                    }
                 }
             }
         }
     }
 }
 
-/** Danh sách bản ghi âm giọng nói kèm trình phát MediaPlayer offline. */
+/**
+ * Danh sách bản ghi âm giọng nói kèm trình phát MediaPlayer offline:
+ * - Biểu đồ sóng âm tương tác (chạm để tua seek tới vị trí bất kỳ).
+ * - Đổi tốc độ phát: `0.75x`, `1x`, `1.25x`, `1.5x`, `2x`.
+ */
 @Composable
 fun AudioAttachmentList(
     attachments: List<NoteAttachment>,
@@ -344,7 +453,10 @@ fun AudioAttachmentList(
     var playingId by remember { mutableStateOf<String?>(null) }
     var progressMs by remember { mutableLongStateOf(0L) }
     var durationMs by remember { mutableLongStateOf(0L) }
+    var speedIdx by remember { mutableIntStateOf(1) } // 1.0x default
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
+
+    val playbackSpeed = PLAYBACK_SPEEDS[speedIdx]
 
     fun stopPlayer() {
         runCatching { player?.stop() }
@@ -352,6 +464,12 @@ fun AudioAttachmentList(
         player = null
         playingId = null
         progressMs = 0L
+    }
+
+    fun applySpeed(mp: MediaPlayer, speed: Float) {
+        runCatching {
+            mp.playbackParams = mp.playbackParams.setSpeed(speed)
+        }
     }
 
     DisposableEffect(Unit) {
@@ -364,7 +482,7 @@ fun AudioAttachmentList(
             if (mp != null && runCatching { mp.isPlaying }.getOrDefault(false)) {
                 progressMs = runCatching { mp.currentPosition.toLong() }.getOrDefault(0L)
             }
-            delay(150L)
+            delay(100L)
         }
     }
 
@@ -378,17 +496,20 @@ fun AudioAttachmentList(
             val isPlaying = playingId == audio.id
             val total = if (isPlaying && durationMs > 0L) durationMs else audio.durationMs.coerceAtLeast(1_000L)
             val ratio = if (isPlaying) (progressMs.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+            val bars = remember(audio.id, audio.waveform) {
+                audio.waveform.ifEmpty { fallbackWaveformFor(audio.id) }
+            }
 
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .padding(horizontal = 6.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(
@@ -404,6 +525,7 @@ fun AudioAttachmentList(
                                         setOnCompletionListener { stopPlayer() }
                                         start()
                                     }
+                                    applySpeed(mp, playbackSpeed)
                                     player = mp
                                     durationMs = mp.duration.toLong().coerceAtLeast(audio.durationMs)
                                     playingId = audio.id
@@ -424,7 +546,7 @@ fun AudioAttachmentList(
                             Icon(
                                 Icons.Default.Mic,
                                 contentDescription = null,
-                                modifier = Modifier.size(14.dp),
+                                modifier = Modifier.size(13.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Spacer(Modifier.width(4.dp))
@@ -436,15 +558,64 @@ fun AudioAttachmentList(
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Medium,
                             )
+                            Spacer(Modifier.weight(1f))
+                            // Nút chuyển tốc độ phát
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                    .clickable {
+                                        speedIdx = (speedIdx + 1) % PLAYBACK_SPEEDS.size
+                                        player?.let { if (playingId == audio.id) applySpeed(it, PLAYBACK_SPEEDS[speedIdx]) }
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = formatSpeed(playbackSpeed),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
                         }
                         Spacer(Modifier.height(4.dp))
-                        LinearProgressIndicator(
-                            progress = { ratio },
+                        // Sóng âm tương tác: chạm vào vị trí bất kỳ để tua (seek)
+                        val activeColor = MaterialTheme.colorScheme.primary
+                        val inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.32f)
+                        Canvas(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(4.dp)
-                                .clip(RoundedCornerShape(999.dp)),
-                        )
+                                .height(26.dp)
+                                .pointerInput(audio.id, isPlaying, total) {
+                                    detectTapGestures { offset ->
+                                        val targetRatio = (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                        if (isPlaying) {
+                                            val seekMs = (targetRatio * total).toInt()
+                                            runCatching {
+                                                player?.seekTo(seekMs)
+                                                progressMs = seekMs.toLong()
+                                            }
+                                        }
+                                    }
+                                },
+                        ) {
+                            val count = bars.size
+                            val slot = size.width / count.coerceAtLeast(1)
+                            val barW = (slot * 0.58f).coerceAtLeast(2f)
+                            bars.forEachIndexed { idx, amp ->
+                                val barRatio = idx.toFloat() / count.coerceAtLeast(1).toFloat()
+                                val bh = (size.height * amp).coerceAtLeast(4f)
+                                val x = idx * slot + (slot - barW) / 2f
+                                drawRoundRect(
+                                    color = if (barRatio <= ratio) activeColor else inactiveColor,
+                                    topLeft = Offset(x, (size.height - bh) / 2f),
+                                    size = Size(barW, bh),
+                                    cornerRadius = CornerRadius(barW, barW),
+                                )
+                            }
+                        }
                     }
                     IconButton(
                         onClick = {
@@ -463,6 +634,9 @@ fun AudioAttachmentList(
         }
     }
 }
+
+private fun formatSpeed(speed: Float): String =
+    if (speed == 1.0f || speed == 2.0f) "${speed.toInt()}x" else "${speed}x"
 
 private fun formatDuration(ms: Long): String {
     val totalSec = (ms / 1_000L).coerceAtLeast(0L)
