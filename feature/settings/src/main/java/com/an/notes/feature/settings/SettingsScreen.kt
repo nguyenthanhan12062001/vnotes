@@ -1,5 +1,6 @@
 package com.an.notes.feature.settings
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -208,10 +209,18 @@ fun SettingsScreen(
                     onSelect = { vm.setThemeMode(ThemeMode.DARK) },
                 )
                 Spacer(Modifier.height(6.dp))
+                val supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                 SwitchRow(
                     title = stringResource(R.string.settings_dynamic_color),
-                    description = stringResource(R.string.settings_dynamic_color_desc),
-                    checked = dynamicColor,
+                    description = stringResource(
+                        if (supportsDynamicColor) {
+                            R.string.settings_dynamic_color_desc
+                        } else {
+                            R.string.settings_dynamic_color_unsupported
+                        },
+                    ),
+                    checked = dynamicColor && supportsDynamicColor,
+                    enabled = supportsDynamicColor,
                     onCheckedChange = vm::setDynamicColor,
                 )
             }

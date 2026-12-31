@@ -66,6 +66,7 @@ import com.an.notes.core.ui.R as CoreR
 import com.an.notes.core.ui.theme.AppFonts
 import com.an.notes.core.ui.theme.LocalAppStyle
 import com.an.notes.core.common.rich.NoteLinksHelper
+import com.an.notes.core.common.rich.WebLinksHelper
 import com.an.notes.core.ui.theme.LocalDefaultNoteFont
 import com.an.notes.core.ui.theme.LocalPaperPattern
 import com.an.notes.core.ui.theme.NotebookRibbonTab
@@ -452,8 +453,35 @@ private fun ChecklistPreview(
                     modifier = Modifier.size(15.dp),
                 )
                 Spacer(Modifier.width(6.dp))
+                val linkColor = MaterialTheme.colorScheme.primary
+                val itemAnnotated = remember(item.text, linkColor, item.done) {
+                    val links = WebLinksHelper.findLinks(item.text)
+                    if (links.isEmpty()) {
+                        AnnotatedString(item.text)
+                    } else {
+                        buildAnnotatedString {
+                            append(item.text)
+                            links.forEach { link ->
+                                addStyle(
+                                    SpanStyle(
+                                        color = linkColor,
+                                        textDecoration = if (item.done) {
+                                            TextDecoration.combine(
+                                                listOf(TextDecoration.Underline, TextDecoration.LineThrough),
+                                            )
+                                        } else {
+                                            TextDecoration.Underline
+                                        },
+                                    ),
+                                    link.start,
+                                    link.end,
+                                )
+                            }
+                        }
+                    }
+                }
                 Text(
-                    text = item.text,
+                    text = itemAnnotated,
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontFamily = fontFamily,
                         fontSize = (13.5f * fontScale).sp,
@@ -491,11 +519,12 @@ private fun RichBodyPreview(
     val textColors = List(RichDocument.TEXT_COLOR_COUNT) { idx -> richTextColor(idx) }
     val highlightColors = List(RichDocument.HIGHLIGHT_COLOR_COUNT) { idx -> richHighlightColor(idx) }
     val quoteColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val linkColor = MaterialTheme.colorScheme.primary
     val matchBg = MaterialTheme.colorScheme.secondaryContainer
     val matchFg = MaterialTheme.colorScheme.onSecondaryContainer
 
-    val previewText = remember(doc, textColors, highlightColors, quoteColor, searchQuery, matchBg, matchFg) {
-        val base = buildCardPreviewAnnotated(doc, textColors, highlightColors, quoteColor)
+    val previewText = remember(doc, textColors, highlightColors, quoteColor, linkColor, searchQuery, matchBg, matchFg) {
+        val base = buildCardPreviewAnnotated(doc, textColors, highlightColors, quoteColor, linkColor)
         if (searchQuery.isBlank()) base
         else overlayQueryHighlight(base, searchQuery, matchBg, matchFg)
     }
@@ -560,6 +589,7 @@ private fun buildCardPreviewAnnotated(
     textColors: List<Color>,
     highlightColors: List<Color>,
     quoteColor: Color,
+    linkColor: Color,
 ): AnnotatedString = buildAnnotatedString {
     val lines = doc.text.split("\n")
     var charOffset = 0
@@ -609,6 +639,23 @@ private fun buildCardPreviewAnnotated(
                     s,
                     e,
                 )
+            }
+            if (pStyle.blockType != RichBlockType.CODE_BLOCK && line.length >= 4) {
+                for (link in WebLinksHelper.findLinks(line)) {
+                    val absStart = lineStart + link.start
+                    val absEnd = lineStart + link.end
+                    val overlapsCode = doc.spans.any { it.code && it.start < absEnd && it.end > absStart }
+                    if (!overlapsCode) {
+                        addStyle(
+                            SpanStyle(
+                                color = linkColor,
+                                textDecoration = TextDecoration.Underline,
+                            ),
+                            contentStart + link.start,
+                            contentStart + link.end,
+                        )
+                    }
+                }
             }
             if (pStyle.blockType.isHeading) {
                 addStyle(SpanStyle(fontWeight = FontWeight.Bold), outLineStart, length)

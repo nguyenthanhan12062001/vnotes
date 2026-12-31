@@ -258,4 +258,8 @@
     <string name="editor_reminder_custom">Pick custom date &amp; time</string>
     <string name="editor_reminder_next_time">Next: time</string>
     <string name="editor_reminder_pick_time">Select time</string>
+
+    <string name="editor_open_link">Detected link</string>
+    <string name="editor_open_in_browser">Open</string>
+    <string name="editor_cd_open_link">Open link in browser</string>
 </resources>

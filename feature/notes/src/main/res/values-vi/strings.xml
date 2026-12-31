@@ -6,6 +6,9 @@
 
     <string name="notes_search_hint">Tìm kiếm ghi chú</string>
     <string name="notes_search_clear">Xoá tìm kiếm</string>
+    <string name="notes_cd_search">Tìm kiếm ghi chú</string>
+    <string name="notes_cd_close_search">Đóng tìm kiếm</string>
+    <string name="notes_cd_sort">Sắp xếp ghi chú</string>
 
     <string name="notes_section_pinned">Đã ghim</string>
     <string name="notes_section_others">Khác</string>

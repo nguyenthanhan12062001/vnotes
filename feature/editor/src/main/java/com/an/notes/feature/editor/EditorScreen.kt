@@ -53,6 +53,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -68,10 +69,13 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.FontDownload
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -121,6 +125,7 @@ import androidx.compose.ui.unit.sp
 import com.an.notes.core.common.rich.RichBlockType
 import com.an.notes.core.common.rich.RichDocument
 import com.an.notes.core.common.rich.RichEditorEngine
+import com.an.notes.core.common.rich.WebLinksHelper
 import com.an.notes.core.data.db.NoteEntity
 import com.an.notes.core.data.security.BiometricGate
 import com.an.notes.core.ui.R as CoreR
@@ -129,6 +134,7 @@ import com.an.notes.core.ui.rich.FontPickerList
 import com.an.notes.core.ui.rich.RichDocumentPreview
 import com.an.notes.core.ui.rich.RichStylePalette
 import com.an.notes.core.ui.rich.RichTextVisualTransformation
+import com.an.notes.core.ui.rich.openWebLinkSafely
 import com.an.notes.core.ui.security.SecureScreenEffect
 import com.an.notes.core.ui.text.asString
 import com.an.notes.core.ui.theme.AppFonts
@@ -247,7 +253,28 @@ fun EditorScreen(
         codeTextColor = MaterialTheme.colorScheme.primary,
         quoteColor = MaterialTheme.colorScheme.onSurfaceVariant,
         dividerColor = MaterialTheme.colorScheme.outlineVariant,
+        linkColor = MaterialTheme.colorScheme.primary,
     )
+
+    val activeLinkAtCursor = remember(
+        state.richDoc,
+        bodyField.selection,
+        state.isChecklist,
+        state.preview,
+        state.contentHidden,
+    ) {
+        if (state.isChecklist || state.preview || state.contentHidden || !bodyField.selection.collapsed) {
+            null
+        } else {
+            val cursor = bodyField.selection.start.coerceIn(0, state.richDoc.text.length)
+            val pIdx = RichEditorEngine.selectedParagraphRange(state.richDoc.text, cursor, cursor).first
+            if (state.richDoc.paragraphStyleAt(pIdx).blockType == RichBlockType.CODE_BLOCK) {
+                null
+            } else {
+                WebLinksHelper.findLinkAt(state.richDoc.text, cursor)
+            }
+        }
+    }
 
     val findMatches = remember(state.richDoc.text, findQuery, showFindBar) {
         if (showFindBar && findQuery.isNotEmpty()) {
@@ -531,37 +558,99 @@ fun EditorScreen(
         },
         bottomBar = {
             if (!zenMode && !state.contentHidden && !state.isChecklist && !state.preview) {
-                WordFormatToolbar(
-                    typingStyle = state.typingStyle,
-                    currentParagraph = currentParagraphStyle,
-                    canUndo = state.canUndo,
-                    canRedo = state.canRedo,
-                    hasCopiedFormat = state.copiedStyle != null,
-                    findBarVisible = showFindBar,
-                    onOpenRibbon = { showFormatRibbon = true },
-                    onUndo = vm::undo,
-                    onRedo = vm::redo,
-                    onBold = { vm.toggleBold(bodyField.selection.start, bodyField.selection.end) },
-                    onItalic = { vm.toggleItalic(bodyField.selection.start, bodyField.selection.end) },
-                    onUnderline = { vm.toggleUnderline(bodyField.selection.start, bodyField.selection.end) },
-                    onStrike = { vm.toggleStrike(bodyField.selection.start, bodyField.selection.end) },
-                    onCode = { vm.toggleCode(bodyField.selection.start, bodyField.selection.end) },
-                    onSuperscript = { vm.toggleSuperscript(bodyField.selection.start, bodyField.selection.end) },
-                    onSubscript = { vm.toggleSubscript(bodyField.selection.start, bodyField.selection.end) },
-                    onTextColor = { c -> vm.setTextColor(c, bodyField.selection.start, bodyField.selection.end) },
-                    onHighlightColor = { h -> vm.setHighlightColor(h, bodyField.selection.start, bodyField.selection.end) },
-                    onSizeScale = { s -> vm.setFontSizeScale(s, bodyField.selection.start, bodyField.selection.end) },
-                    onBlockType = { b -> vm.toggleBlockType(b, bodyField.selection.start, bodyField.selection.end) },
-                    onAlign = { a -> vm.setAlignment(a, bodyField.selection.start, bodyField.selection.end) },
-                    onIndent = { d -> vm.changeIndent(d, bodyField.selection.start, bodyField.selection.end) },
-                    onDivider = { applyEditResult(vm.insertDivider(bodyField.selection.start)) },
-                    onCopyFormat = { vm.copyFormat(bodyField.selection.start, bodyField.selection.end) },
-                    onApplyCopiedFormat = { vm.applyCopiedFormat(bodyField.selection.start, bodyField.selection.end) },
-                    onCancelCopiedFormat = vm::clearCopiedFormat,
-                    onToggleFind = { showFindBar = !showFindBar },
-                    onClearFormat = { vm.clearFormatting(bodyField.selection.start, bodyField.selection.end) },
-                    modifier = Modifier.imePadding(),
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .imePadding(),
+                ) {
+                    AnimatedVisibility(
+                        visible = activeLinkAtCursor != null,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut(),
+                    ) {
+                        val link = activeLinkAtCursor
+                        if (link != null) {
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                tonalElevation = 2.dp,
+                                border = BorderStroke(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                                ),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Default.Language,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = link.url,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    FilledTonalButton(
+                                        onClick = { openWebLinkSafely(context, link.url) },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.testTag("editor_open_link_button"),
+                                    ) {
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.OpenInNew,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(stringResource(R.string.editor_open_in_browser))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    WordFormatToolbar(
+                        typingStyle = state.typingStyle,
+                        currentParagraph = currentParagraphStyle,
+                        canUndo = state.canUndo,
+                        canRedo = state.canRedo,
+                        hasCopiedFormat = state.copiedStyle != null,
+                        findBarVisible = showFindBar,
+                        onOpenRibbon = { showFormatRibbon = true },
+                        onUndo = vm::undo,
+                        onRedo = vm::redo,
+                        onBold = { vm.toggleBold(bodyField.selection.start, bodyField.selection.end) },
+                        onItalic = { vm.toggleItalic(bodyField.selection.start, bodyField.selection.end) },
+                        onUnderline = { vm.toggleUnderline(bodyField.selection.start, bodyField.selection.end) },
+                        onStrike = { vm.toggleStrike(bodyField.selection.start, bodyField.selection.end) },
+                        onCode = { vm.toggleCode(bodyField.selection.start, bodyField.selection.end) },
+                        onSuperscript = { vm.toggleSuperscript(bodyField.selection.start, bodyField.selection.end) },
+                        onSubscript = { vm.toggleSubscript(bodyField.selection.start, bodyField.selection.end) },
+                        onTextColor = { c -> vm.setTextColor(c, bodyField.selection.start, bodyField.selection.end) },
+                        onHighlightColor = { h -> vm.setHighlightColor(h, bodyField.selection.start, bodyField.selection.end) },
+                        onSizeScale = { s -> vm.setFontSizeScale(s, bodyField.selection.start, bodyField.selection.end) },
+                        onBlockType = { b -> vm.toggleBlockType(b, bodyField.selection.start, bodyField.selection.end) },
+                        onAlign = { a -> vm.setAlignment(a, bodyField.selection.start, bodyField.selection.end) },
+                        onIndent = { d -> vm.changeIndent(d, bodyField.selection.start, bodyField.selection.end) },
+                        onDivider = { applyEditResult(vm.insertDivider(bodyField.selection.start)) },
+                        onCopyFormat = { vm.copyFormat(bodyField.selection.start, bodyField.selection.end) },
+                        onApplyCopiedFormat = { vm.applyCopiedFormat(bodyField.selection.start, bodyField.selection.end) },
+                        onCancelCopiedFormat = vm::clearCopiedFormat,
+                        onToggleFind = { showFindBar = !showFindBar },
+                        onClearFormat = { vm.clearFormatting(bodyField.selection.start, bodyField.selection.end) },
+                    )
+                }
             }
         },
     ) { padding ->
@@ -658,7 +747,7 @@ fun EditorScreen(
                 )
             }
 
-            // Thanh chip chọn phông chữ, màu nền và thống kê từ/ký tự
+            // Thanh chip chọn phông chữ, màu nền, thẻ gắn và nhắc hẹn gọn ở phần đầu ghi chú
             if (!zenMode) {
                 EditorQuickMetaRow(
                     fontLabel = activeFont.displayName,
@@ -670,6 +759,17 @@ fun EditorScreen(
                     onPickColor = { showColorSheet = true },
                     onPickNotebook = { showNotebookDialog = true },
                 )
+                Spacer(Modifier.height(6.dp))
+                TagRow(tags = state.tags, onRemove = vm::removeTag, onAdd = { showTagDialog = true })
+                val reminderAt = state.reminderAt
+                if (reminderAt != null) {
+                    Spacer(Modifier.height(8.dp))
+                    ReminderBadge(
+                        reminderAt = reminderAt,
+                        repeatMode = state.reminderRepeat,
+                        onClick = { showReminderDialog = true },
+                    )
+                }
             }
 
             if (isRecordingAudio) {
@@ -786,7 +886,7 @@ fun EditorScreen(
                         cursorBrush = SolidColor(accentColor),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(420.dp.coerceAtLeast(320.dp))
+                            .defaultMinSize(minHeight = 320.dp)
                             .drawBehind {
                                 val layout = bodyLayoutResult ?: return@drawBehind
                                 drawParagraphDecorators(
@@ -819,19 +919,6 @@ fun EditorScreen(
                     onRemoveCol = vm::removeTableColumn,
                     onToggleHeader = vm::toggleTableHeader,
                     onDeleteTable = vm::removeTable,
-                )
-            }
-
-            Spacer(Modifier.height(14.dp))
-            TagRow(tags = state.tags, onRemove = vm::removeTag, onAdd = { showTagDialog = true })
-
-            val reminderAt = state.reminderAt
-            if (reminderAt != null) {
-                Spacer(Modifier.height(10.dp))
-                ReminderBadge(
-                    reminderAt = reminderAt,
-                    repeatMode = state.reminderRepeat,
-                    onClick = { showReminderDialog = true },
                 )
             }
 

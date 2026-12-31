@@ -13,9 +13,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -24,17 +28,27 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.an.notes.core.common.rich.WebLinksHelper
+import com.an.notes.core.ui.rich.WebLinkVisualTransformation
+import com.an.notes.core.ui.rich.openWebLinkSafely
 
 /** Trình sửa danh sách việc cần làm phong cách Google Keep không viền. */
 @Composable
@@ -44,7 +58,11 @@ fun ChecklistEditor(
     fontScale: Float,
 ) {
     val state = vm.state
+    val context = LocalContext.current
+    val linkColor = MaterialTheme.colorScheme.primary
+    val linkVisual = remember(linkColor) { WebLinkVisualTransformation(linkColor) }
     val removeLabel = stringResource(R.string.editor_checklist_remove)
+    val openLinkLabel = stringResource(R.string.editor_cd_open_link)
     val doneCount = state.items.count { it.done }
     val totalCount = state.items.size
 
@@ -115,6 +133,7 @@ fun ChecklistEditor(
                             BasicTextField(
                                 value = item.text,
                                 onValueChange = { vm.setItemText(item.id, it) },
+                                visualTransformation = linkVisual,
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(
                                     fontFamily = fontFamily,
                                     fontSize = (15.5f * fontScale).sp,
@@ -128,6 +147,56 @@ fun ChecklistEditor(
                                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                                 modifier = Modifier.fillMaxWidth(),
                             )
+                        }
+                        val itemLinks = remember(item.text) { WebLinksHelper.findLinks(item.text) }
+                        var showLinkMenu by remember { mutableStateOf(false) }
+                        if (itemLinks.isNotEmpty()) {
+                            Box {
+                                IconButton(
+                                    onClick = {
+                                        if (itemLinks.size == 1) {
+                                            openWebLinkSafely(context, itemLinks[0].url)
+                                        } else {
+                                            showLinkMenu = true
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("checklist_open_link_${item.id}"),
+                                ) {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.OpenInNew,
+                                        contentDescription = openLinkLabel,
+                                        modifier = Modifier.size(18.dp),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = showLinkMenu,
+                                    onDismissRequest = { showLinkMenu = false },
+                                ) {
+                                    itemLinks.forEach { link ->
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    text = link.displayText,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            },
+                                            leadingIcon = {
+                                                Icon(
+                                                    Icons.Default.Language,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            },
+                                            onClick = {
+                                                showLinkMenu = false
+                                                openWebLinkSafely(context, link.url)
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                         }
                         IconButton(onClick = { vm.removeItem(item.id) }) {
                             Icon(

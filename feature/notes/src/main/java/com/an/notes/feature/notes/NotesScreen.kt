@@ -1,5 +1,10 @@
 package com.an.notes.feature.notes
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -30,6 +35,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckBox
@@ -61,15 +67,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Edit
@@ -88,6 +99,7 @@ import com.an.notes.core.data.db.NoteWithTags
 import com.an.notes.core.data.db.NotebookEntity
 import com.an.notes.core.ui.R as CoreR
 import com.an.notes.core.ui.theme.LocalAppStyle
+import com.an.notes.core.ui.theme.LocalIsDarkTheme
 import com.an.notes.core.ui.theme.LocalPaperPattern
 import com.an.notes.core.ui.theme.NotebookCoverCard
 import com.an.notes.core.ui.theme.notebookPaper
@@ -150,19 +162,26 @@ fun NotesScreen(
     var showColorFilters by remember { mutableStateOf(false) }
     var showTemplatesSheet by remember { mutableStateOf(false) }
     var showCalendarView by remember { mutableStateOf(false) }
+    var searchExpanded by remember { mutableStateOf(false) }
+    val isSearchOpen = searchExpanded || state.query.isNotEmpty()
     val searchFocusRequester = remember { FocusRequester() }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
+    BackHandler(enabled = isSearchOpen && !state.isSelectionMode) {
+        onQuery("")
+        searchExpanded = false
+    }
+
     LaunchedEffect(requestFocusSearch) {
         if (requestFocusSearch) {
-            runCatching { searchFocusRequester.requestFocus() }
+            searchExpanded = true
             onSearchFocusConsumed()
         }
     }
     val appStyle = LocalAppStyle.current
     val paperPattern = LocalPaperPattern.current
     val isNotebookMode = appStyle == AppStyle.NOTEBOOK
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = LocalIsDarkTheme.current
 
     val pinnedNotes = remember(state.notes) { state.notes.filter { it.note.pinned } }
     val otherNotes = remember(state.notes) { state.notes.filterNot { it.note.pinned } }
@@ -229,17 +248,25 @@ fun NotesScreen(
                     onDeleteForever = onBatchDeleteForever,
                 )
             } else {
-                KeepSearchBar(
+                KeepHeaderBar(
                     query = state.query,
+                    searchExpanded = isSearchOpen,
                     viewMode = viewMode,
                     showCalendarView = showCalendarView,
+                    sort = state.sort,
                     searchFocusRequester = searchFocusRequester,
+                    onExpandSearch = { searchExpanded = true },
+                    onCollapseSearch = {
+                        onQuery("")
+                        searchExpanded = false
+                    },
                     onQuery = onQuery,
                     onToggleViewMode = {
                         showCalendarView = false
                         onToggleViewMode()
                     },
                     onToggleCalendarView = { showCalendarView = !showCalendarView },
+                    onSort = onSort,
                     onSettings = onSettings,
                 )
             }
@@ -251,13 +278,11 @@ fun NotesScreen(
                 remindersOnly = state.remindersOnly,
                 lockedOnly = state.lockedOnly,
                 colorFilterActive = state.colorFilter != null || showColorFilters,
-                sort = state.sort,
                 onFilter = onFilter,
                 onFavoritesOnly = onFavoritesOnly,
                 onRemindersOnly = onRemindersOnly,
                 onLockedOnly = onLockedOnly,
                 onToggleColorFilters = { showColorFilters = !showColorFilters },
-                onSort = onSort,
             )
 
             if (showColorFilters || state.colorFilter != null) {
@@ -519,110 +544,218 @@ fun NotesScreen(
 }
 
 @Composable
-private fun KeepSearchBar(
+private fun KeepHeaderBar(
     query: String,
+    searchExpanded: Boolean,
     viewMode: NotesViewMode,
     showCalendarView: Boolean,
+    sort: SortMode,
     searchFocusRequester: FocusRequester,
+    onExpandSearch: () -> Unit,
+    onCollapseSearch: () -> Unit,
     onQuery: (String) -> Unit,
     onToggleViewMode: () -> Unit,
     onToggleCalendarView: () -> Unit,
+    onSort: (SortMode) -> Unit,
     onSettings: () -> Unit,
 ) {
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+    val tertiary = MaterialTheme.colorScheme.tertiary
+
+    val brandWordmark = remember(primary, secondary, tertiary) {
+        buildAnnotatedString {
+            withStyle(
+                SpanStyle(
+                    color = secondary,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 18.sp,
+                ),
+            ) {
+                append("V")
+            }
+            withStyle(
+                SpanStyle(
+                    brush = Brush.horizontalGradient(listOf(primary, tertiary)),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp,
+                    letterSpacing = (-0.3).sp,
+                ),
+            ) {
+                append("Notes")
+            }
+        }
+    }
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(horizontal = 8.dp, vertical = 10.dp),
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
         tonalElevation = 2.dp,
         shadowElevation = 2.dp,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .padding(start = 10.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Image(
-                painter = painterResource(CoreR.drawable.img_vnotes_logo),
-                contentDescription = stringResource(CoreR.string.app_name),
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(9.dp)),
-                contentScale = ContentScale.Crop,
-            )
-            Spacer(Modifier.width(10.dp))
-            Box(
-                modifier = Modifier.weight(1f),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                if (query.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.notes_search_hint),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                BasicTextField(
-                    value = query,
-                    onValueChange = onQuery,
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(
-                        color = MaterialTheme.colorScheme.onSurface,
-                    ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        AnimatedContent(
+            targetState = searchExpanded,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "notes_header_search",
+        ) { expanded ->
+            if (!expanded) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .focusRequester(searchFocusRequester)
-                        .testTag("search_input"),
-                )
-            }
-            if (query.isNotEmpty()) {
-                IconButton(onClick = { onQuery("") }) {
-                    Icon(
-                        Icons.Default.Close,
-                        contentDescription = stringResource(R.string.notes_search_clear),
-                        modifier = Modifier.size(20.dp),
+                        .height(52.dp)
+                        .padding(start = 10.dp, end = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Image(
+                            painter = painterResource(CoreR.drawable.img_vnotes_logo),
+                            contentDescription = stringResource(CoreR.string.app_name),
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(RoundedCornerShape(7.dp)),
+                            contentScale = ContentScale.Crop,
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = brandWordmark,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    IconButton(
+                        onClick = onExpandSearch,
+                        modifier = Modifier.testTag("open_search_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = stringResource(R.string.notes_cd_search),
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = onToggleCalendarView,
+                        modifier = Modifier.testTag("toggle_calendar_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CalendarMonth,
+                            contentDescription = stringResource(R.string.notes_cd_calendar),
+                            tint = if (showCalendarView) primary else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                    SortIconButton(
+                        current = sort,
+                        onSelect = onSort,
+                    )
+                    IconButton(
+                        onClick = onToggleViewMode,
+                        modifier = Modifier.testTag("toggle_view_mode_button"),
+                    ) {
+                        Icon(
+                            imageVector = if (viewMode == NotesViewMode.GRID) {
+                                Icons.AutoMirrored.Filled.ViewList
+                            } else {
+                                Icons.Default.GridView
+                            },
+                            contentDescription = stringResource(R.string.notes_cd_toggle_layout),
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = onSettings,
+                        modifier = Modifier.testTag("settings_button"),
+                    ) {
+                        Icon(
+                            Icons.Default.Settings,
+                            contentDescription = stringResource(CoreR.string.action_settings),
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                }
+            } else {
+                LaunchedEffect(Unit) {
+                    runCatching { searchFocusRequester.requestFocus() }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .padding(start = 2.dp, end = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(
+                        onClick = onCollapseSearch,
+                        modifier = Modifier.testTag("close_search_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.notes_cd_close_search),
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (query.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.notes_search_hint),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        BasicTextField(
+                            value = query,
+                            onValueChange = onQuery,
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
+                            cursorBrush = SolidColor(primary),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(searchFocusRequester)
+                                .testTag("search_input"),
+                        )
+                    }
+                    if (query.isNotEmpty()) {
+                        IconButton(
+                            onClick = { onQuery("") },
+                            modifier = Modifier.testTag("clear_search_button"),
+                        ) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = stringResource(R.string.notes_search_clear),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = onToggleCalendarView,
+                        modifier = Modifier.testTag("toggle_calendar_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.CalendarMonth,
+                            contentDescription = stringResource(R.string.notes_cd_calendar),
+                            tint = if (showCalendarView) primary else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                    SortIconButton(
+                        current = sort,
+                        onSelect = onSort,
                     )
                 }
-            }
-            IconButton(
-                onClick = onToggleCalendarView,
-                modifier = Modifier.testTag("toggle_calendar_button"),
-            ) {
-                Icon(
-                    imageVector = Icons.Default.CalendarMonth,
-                    contentDescription = stringResource(R.string.notes_cd_calendar),
-                    tint = if (showCalendarView) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(21.dp),
-                )
-            }
-            IconButton(
-                onClick = onToggleViewMode,
-                modifier = Modifier.testTag("toggle_view_mode_button"),
-            ) {
-                Icon(
-                    imageVector = if (viewMode == NotesViewMode.GRID) {
-                        Icons.AutoMirrored.Filled.ViewList
-                    } else {
-                        Icons.Default.GridView
-                    },
-                    contentDescription = stringResource(R.string.notes_cd_toggle_layout),
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            IconButton(
-                onClick = onSettings,
-                modifier = Modifier.testTag("settings_button"),
-            ) {
-                Icon(
-                    Icons.Default.Settings,
-                    contentDescription = stringResource(CoreR.string.action_settings),
-                    modifier = Modifier.size(22.dp),
-                )
             }
         }
     }
@@ -717,13 +850,11 @@ private fun NotesFilterRow(
     remindersOnly: Boolean,
     lockedOnly: Boolean,
     colorFilterActive: Boolean,
-    sort: SortMode,
     onFilter: (NoteFilter) -> Unit,
     onFavoritesOnly: (Boolean) -> Unit,
     onRemindersOnly: (Boolean) -> Unit,
     onLockedOnly: (Boolean) -> Unit,
     onToggleColorFilters: () -> Unit,
-    onSort: (SortMode) -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -787,7 +918,6 @@ private fun NotesFilterRow(
             shape = RoundedCornerShape(999.dp),
             label = { Text(stringResource(R.string.notes_filter_trash, trashCount)) },
         )
-        SortMenu(current = sort, onSelect = onSort)
     }
 }
 

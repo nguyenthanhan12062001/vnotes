@@ -258,4 +258,8 @@
     <string name="editor_reminder_custom">Chọn ngày &amp; giờ tuỳ ý</string>
     <string name="editor_reminder_next_time">Tiếp: chọn giờ</string>
     <string name="editor_reminder_pick_time">Chọn giờ nhắc</string>
+
+    <string name="editor_open_link">Liên kết đã nhận diện</string>
+    <string name="editor_open_in_browser">Mở</string>
+    <string name="editor_cd_open_link">Mở liên kết trong trình duyệt</string>
 </resources>

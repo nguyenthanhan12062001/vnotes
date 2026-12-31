@@ -3,6 +3,7 @@ package com.an.notes.core.ui.theme
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -23,9 +24,13 @@ import androidx.compose.ui.unit.sp
 import com.an.notes.core.common.settings.AppStyle
 import com.an.notes.core.common.settings.NoteFont
 import com.an.notes.core.common.settings.PaperPattern
+import com.an.notes.core.ui.locale.LocalHostActivity
 
 /** Trạng thái dark theme thực tế do app chọn (không phụ thuộc mù vào system). */
 val LocalIsDarkTheme = staticCompositionLocalOf { false }
+
+/** Trạng thái bật/tắt màu động Material You theo hệ thống. */
+val LocalDynamicColor = staticCompositionLocalOf { false }
 
 /** Phông chữ mặc định hiện tại của app. */
 val LocalDefaultNoteFont = staticCompositionLocalOf { NoteFont.BE_VIETNAM_PRO }
@@ -271,11 +276,36 @@ fun NotesTheme(
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
+    val hostActivity = LocalHostActivity.current
+    val dynamicSupported = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val dynamicScheme: ColorScheme? = if (dynamicSupported) {
+        val dynamicContext = hostActivity ?: context.applicationContext ?: context
+        if (darkTheme) dynamicDarkColorScheme(dynamicContext) else dynamicLightColorScheme(dynamicContext)
+    } else {
+        null
+    }
+
     val colorScheme = when {
-        appStyle == AppStyle.NOTEBOOK -> if (darkTheme) NotebookDarkColors else NotebookLightColors
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        appStyle == AppStyle.NOTEBOOK && dynamicScheme != null -> {
+            val base = if (darkTheme) NotebookDarkColors else NotebookLightColors
+            base.copy(
+                primary = dynamicScheme.primary,
+                onPrimary = dynamicScheme.onPrimary,
+                primaryContainer = dynamicScheme.primaryContainer,
+                onPrimaryContainer = dynamicScheme.onPrimaryContainer,
+                inversePrimary = dynamicScheme.inversePrimary,
+                secondary = dynamicScheme.secondary,
+                onSecondary = dynamicScheme.onSecondary,
+                secondaryContainer = dynamicScheme.secondaryContainer,
+                onSecondaryContainer = dynamicScheme.onSecondaryContainer,
+                tertiary = dynamicScheme.tertiary,
+                onTertiary = dynamicScheme.onTertiary,
+                tertiaryContainer = dynamicScheme.tertiaryContainer,
+                onTertiaryContainer = dynamicScheme.onTertiaryContainer,
+            )
         }
+        appStyle == AppStyle.NOTEBOOK -> if (darkTheme) NotebookDarkColors else NotebookLightColors
+        dynamicScheme != null -> dynamicScheme
         darkTheme -> DarkColors
         else -> LightColors
     }
@@ -285,6 +315,7 @@ fun NotesTheme(
 
     CompositionLocalProvider(
         LocalIsDarkTheme provides darkTheme,
+        LocalDynamicColor provides dynamicSupported,
         LocalDefaultNoteFont provides defaultFont,
         LocalAppStyle provides appStyle,
         LocalPaperPattern provides paperPattern,
@@ -316,7 +347,11 @@ fun noteContainerColor(index: Int): Color {
         9 -> if (dark) Color(0xFF4C283C) else Color(0xFFFCE4F0) // Blossom / Hồng phấn
         10 -> if (dark) Color(0xFF3E3128) else Color(0xFFF2E8DE) // Clay / Nâu kem
         11 -> if (dark) Color(0xFF2D3138) else Color(0xFFECEFF4) // Fog / Xám sương
-        else -> if (dark) Color(0xFF1B1D22) else Color(0xFFFFFFFF)
+        else -> if (LocalDynamicColor.current && LocalAppStyle.current == AppStyle.MODERN) {
+            MaterialTheme.colorScheme.surfaceContainerLowest
+        } else {
+            if (dark) Color(0xFF1B1D22) else Color(0xFFFFFFFF)
+        }
     }
 }
 
@@ -324,7 +359,11 @@ fun noteContainerColor(index: Int): Color {
 fun noteBorderColor(index: Int): Color {
     val dark = LocalIsDarkTheme.current
     return when (index) {
-        0 -> if (dark) Color(0xFF2E323C) else Color(0xFFE5DFD5)
+        0 -> if (LocalDynamicColor.current && LocalAppStyle.current == AppStyle.MODERN) {
+            MaterialTheme.colorScheme.outlineVariant
+        } else {
+            if (dark) Color(0xFF2E323C) else Color(0xFFE5DFD5)
+        }
         else -> noteContainerColor(index).copy(
             red = (noteContainerColor(index).red * (if (dark) 1.3f else 0.90f)).coerceIn(0f, 1f),
             green = (noteContainerColor(index).green * (if (dark) 1.3f else 0.90f)).coerceIn(0f, 1f),

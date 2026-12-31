@@ -6,6 +6,9 @@
 
     <string name="notes_search_hint">Search your notes</string>
     <string name="notes_search_clear">Clear search</string>
+    <string name="notes_cd_search">Search notes</string>
+    <string name="notes_cd_close_search">Close search</string>
+    <string name="notes_cd_sort">Sort notes</string>
 
     <string name="notes_section_pinned">Pinned</string>
     <string name="notes_section_others">Others</string>

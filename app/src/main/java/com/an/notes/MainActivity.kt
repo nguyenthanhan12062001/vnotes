@@ -1,7 +1,9 @@
 package com.an.notes
 
 import android.content.Intent
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
@@ -219,6 +221,19 @@ private fun VNotesApp(
     }
 
     val context = LocalContext.current
+
+    LaunchedEffect(darkTheme) {
+        (context as? FragmentActivity)?.enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(
+                AndroidColor.TRANSPARENT,
+                AndroidColor.TRANSPARENT,
+            ) { darkTheme },
+            navigationBarStyle = SystemBarStyle.auto(
+                AndroidColor.TRANSPARENT,
+                AndroidColor.TRANSPARENT,
+            ) { darkTheme },
+        )
+    }
 
     LaunchedEffect(language) {
         (context.applicationContext as? NotesApp)?.syncNotificationChannel()

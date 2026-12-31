@@ -31,9 +31,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -55,6 +58,7 @@ import com.an.notes.core.common.rich.RichDocument
 import com.an.notes.core.common.rich.RichEditorEngine
 import com.an.notes.core.common.rich.RichScript
 import com.an.notes.core.common.rich.RichSpanStyle
+import com.an.notes.core.common.rich.WebLinksHelper
 import com.an.notes.core.common.settings.NoteFont
 import com.an.notes.core.ui.theme.AppFonts
 import com.an.notes.core.ui.theme.calloutAccentColor
@@ -69,6 +73,7 @@ data class RichStylePalette(
     val codeTextColor: Color,
     val quoteColor: Color,
     val dividerColor: Color,
+    val linkColor: Color = codeTextColor,
     val searchMatchColor: Color = Color(0x66FBBF24),
     val searchActiveColor: Color = Color(0xCCF59E0B),
 )
@@ -198,6 +203,38 @@ class RichTextVisualTransformation(
                 addStyle(toComposeSpanStyle(span, palette, defaultFontFamily), s, e)
             }
 
+            // 2b. Tự động nhận diện & tô màu + gạch chân liên kết web (bỏ qua khối code).
+            var linkLineStart = 0
+            var linkPIdx = 0
+            while (linkLineStart <= raw.length) {
+                val nl = raw.indexOf('\n', linkLineStart)
+                val linkLineEnd = if (nl < 0) raw.length else nl
+                val pStyle = document.paragraphStyleAt(linkPIdx)
+                if (pStyle.blockType != RichBlockType.CODE_BLOCK && linkLineEnd > linkLineStart) {
+                    val lineText = raw.substring(linkLineStart, linkLineEnd)
+                    for (link in WebLinksHelper.findLinks(lineText)) {
+                        val absStart = linkLineStart + link.start
+                        val absEnd = linkLineStart + link.end
+                        val overlapsCode = document.spans.any {
+                            it.code && it.start < absEnd && it.end > absStart
+                        }
+                        if (!overlapsCode) {
+                            addStyle(
+                                SpanStyle(
+                                    color = palette.linkColor,
+                                    textDecoration = TextDecoration.Underline,
+                                ),
+                                absStart,
+                                absEnd,
+                            )
+                        }
+                    }
+                }
+                if (nl < 0) break
+                linkLineStart = nl + 1
+                linkPIdx++
+            }
+
             // 3. Tô sáng kết quả Tìm & Thay thế (chỉ hiển thị tạm, không lưu vào document).
             findMatches.forEachIndexed { idx, range ->
                 val s = range.first.coerceIn(0, raw.length)
@@ -287,8 +324,11 @@ fun RichDocumentPreview(
     sizeMultiplier: Float,
     palette: RichStylePalette,
     onToggleCheckbox: ((Int) -> Unit)? = null,
+    onOpenUrl: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val effectiveOpenUrl: (String) -> Unit = onOpenUrl ?: { url -> openWebLinkSafely(context, url) }
     val lines = document.text.split("\n")
     val baseSize = (16f * sizeMultiplier).sp
     val baseLineHeightSp = 25f * sizeMultiplier
@@ -315,6 +355,8 @@ fun RichDocumentPreview(
                 defaultFontFamily = fontFamily,
                 checked = pStyle.blockType == RichBlockType.CHECK_ON,
                 quoteColor = palette.quoteColor,
+                enableLinks = pStyle.blockType != RichBlockType.CODE_BLOCK,
+                onOpenUrl = effectiveOpenUrl,
             )
             val align = pStyle.align.toTextAlign()
             val shadingBg = palette.shadingColors.getOrNull(pStyle.shadingColor) ?: Color.Transparent
@@ -611,7 +653,7 @@ fun RichDocumentPreview(
     }
 }
 
-private fun sliceAnnotated(
+internal fun sliceAnnotated(
     line: String,
     lineStart: Int,
     lineEnd: Int,
@@ -620,6 +662,8 @@ private fun sliceAnnotated(
     defaultFontFamily: FontFamily,
     checked: Boolean,
     quoteColor: Color,
+    enableLinks: Boolean = true,
+    onOpenUrl: ((String) -> Unit)? = null,
 ): AnnotatedString = buildAnnotatedString {
     append(line)
     if (checked && line.isNotEmpty()) {
@@ -635,6 +679,30 @@ private fun sliceAnnotated(
         val e = (span.end - lineStart).coerceIn(0, line.length)
         if (e > s) {
             addStyle(toComposeSpanStyle(span, palette, defaultFontFamily), s, e)
+        }
+    }
+    if (enableLinks && line.length >= 4) {
+        for (link in WebLinksHelper.findLinks(line)) {
+            val absStart = lineStart + link.start
+            val absEnd = lineStart + link.end
+            val overlapsCode = spans.any { it.code && it.start < absEnd && it.end > absStart }
+            if (overlapsCode) continue
+            addLink(
+                LinkAnnotation.Url(
+                    url = link.url,
+                    styles = TextLinkStyles(
+                        style = SpanStyle(
+                            color = palette.linkColor,
+                            textDecoration = TextDecoration.Underline,
+                        ),
+                    ),
+                    linkInteractionListener = {
+                        onOpenUrl?.invoke(link.url)
+                    },
+                ),
+                start = link.start,
+                end = link.end,
+            )
         }
     }
 }
