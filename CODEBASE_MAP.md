@@ -203,7 +203,7 @@ Quy tắc kiến trúc:
 | `SettingsAppearancePage.kt` | Trang con chủ đề màu (5 chế độ), Dynamic Color, 6 màu nhấn, phông chữ mặc định, ngôn ngữ. |
 | `AppearanceExtrasSection.kt` | Phần mở rộng giao diện: phong cách Hiện đại / Sổ tay giấy, hoạ tiết giấy. |
 | `SettingsLayoutPage.kt` | Trang con mật độ thẻ, độ bo góc, thanh dock đáy, bật/tắt Bento Dashboard. |
-| `SettingsSecurityPage.kt` | Trang con khoá ứng dụng sinh trắc học & mã PIN dự phòng. |
+| `SettingsSecurityPage.kt` | Trang con bảo mật & mã hoá ngoại tuyến (khoá toàn ứng dụng đang tạm vô hiệu hoá). |
 | `SettingsDataPage.kt` | Trang con sao lưu `.vnotes` ZIP / JSON, tự sao lưu SAF, tự dọn thùng rác, thống kê & dọn file mồ côi. |
 | `SettingsComponents.kt` | Các thành phần dùng chung trong Settings (row, section header, dialogs nhập mật khẩu/PIN). |
 | `InsightsCard.kt` | Thẻ thống kê viết lách & dung lượng đính kèm (`InsightsSnapshot` gắn `@Immutable`). |
@@ -216,7 +216,7 @@ Quy tắc kiến trúc:
 | File | Trách nhiệm chính |
 | --- | --- |
 | `NotesApp.kt` | `Application`: khởi tạo `AppContainer`, đẩy `syncNotificationChannel()`, `AppShortcutsHelper.sync()`, `MaintenanceWorker.schedule()` sang `Dispatchers.IO`. |
-| `MainActivity.kt` | `attachBaseContext` đồng bộ locale, `enableEdgeToEdge()`, `AppLockOverlay`, bố cục Tablet split-pane, `NavHost` (`notes`, `editor`, `settings`, `about`), nhận `ACTION_SEND`, nối `vm.searchQuery` tức thời vào `NotesScreen`. |
+| `MainActivity.kt` | `attachBaseContext` đồng bộ locale, `enableEdgeToEdge()`, bố cục Tablet split-pane, `NavHost` (`notes`, `editor`, `settings`, `about`), nhận `ACTION_SEND`, nối `vm.searchQuery` tức thời vào `NotesScreen` (tạm bỏ qua cổng khoá toàn ứng dụng). |
 | `di/AppContainer.kt` | Manual DI: `NotesDatabase`, `NotesRepository`, `SettingsStore`, `CryptoManager`, `ReminderSchedulerImpl`. |
 | `quick/AppShortcutsHelper.kt` | Đồng bộ App Shortcuts theo ngôn ngữ. |
 | `quick/QuickNoteTileService.kt` | Ô Cài đặt nhanh (Quick Settings Tile) tạo ghi chú tức thì. |

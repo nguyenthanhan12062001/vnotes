@@ -16,27 +16,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.EditNote
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -47,20 +40,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.an.notes.core.data.media.AttachmentStorage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import androidx.fragment.app.FragmentActivity
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -73,7 +59,6 @@ import androidx.navigation.navArgument
 import com.an.notes.core.common.settings.NotesViewMode
 import com.an.notes.core.common.settings.ThemeMode
 import com.an.notes.core.data.db.NoteEntity
-import com.an.notes.core.data.security.BiometricGate
 import com.an.notes.core.common.settings.AppLanguage
 import com.an.notes.core.ui.locale.AppLocale
 import com.an.notes.core.ui.locale.ProvideAppLocale
@@ -132,7 +117,6 @@ class MainActivity : FragmentActivity() {
     private val pendingNoteId = MutableStateFlow<Long?>(null)
     private val pendingQuickAction = MutableStateFlow<String?>(null)
     private val pendingShare = MutableStateFlow<Pair<String, String>?>(null)
-    private val appUnlocked = MutableStateFlow(false)
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(newBase)
@@ -149,32 +133,28 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         consumeIntent(intent)
         val container = (application as NotesApp).container
-        appUnlocked.value = !container.settings.appLockEnabled.value
+        // Tạm thời vô hiệu hoá khoá toàn ứng dụng: đảm bảo người dùng từng bật cũng không bị kẹt.
+        if (container.settings.appLockEnabled.value) {
+            container.settings.setAppLockEnabled(false)
+        }
         setContent {
             val target by pendingNoteId.collectAsStateWithLifecycle()
             val quickAction by pendingQuickAction.collectAsStateWithLifecycle()
             val sharedDraft by pendingShare.collectAsStateWithLifecycle()
-            val unlocked by appUnlocked.collectAsStateWithLifecycle()
             VNotesApp(
                 container = container,
                 pendingNoteId = target,
                 pendingQuickAction = quickAction,
                 pendingShare = sharedDraft,
-                appUnlocked = unlocked,
                 onPendingConsumed = { pendingNoteId.value = null },
                 onQuickActionConsumed = { pendingQuickAction.value = null },
                 onShareConsumed = { pendingShare.value = null },
-                onAppUnlocked = { appUnlocked.value = true },
             )
         }
     }
 
     override fun onStop() {
         super.onStop()
-        val container = (application as NotesApp).container
-        if (container.settings.appLockEnabled.value && !isChangingConfigurations) {
-            appUnlocked.value = false
-        }
         VNotesWidgetProvider.refreshAll(this)
     }
 
@@ -232,11 +212,9 @@ private fun VNotesApp(
     pendingNoteId: Long?,
     pendingQuickAction: String?,
     pendingShare: Pair<String, String>?,
-    appUnlocked: Boolean,
     onPendingConsumed: () -> Unit,
     onQuickActionConsumed: () -> Unit,
     onShareConsumed: () -> Unit,
-    onAppUnlocked: () -> Unit,
 ) {
     val themeMode by container.settings.themeMode.collectAsStateWithLifecycle()
     val dynamicColor by container.settings.dynamicColor.collectAsStateWithLifecycle()
@@ -246,7 +224,6 @@ private fun VNotesApp(
     val appStyle by container.settings.appStyle.collectAsStateWithLifecycle()
     val paperPattern by container.settings.paperPattern.collectAsStateWithLifecycle()
     val pageFlipSound by container.settings.pageFlipSound.collectAsStateWithLifecycle()
-    val appLockEnabled by container.settings.appLockEnabled.collectAsStateWithLifecycle()
     val bottomDockStyle by container.settings.bottomDockStyle.collectAsStateWithLifecycle()
     val accentTheme by container.settings.accentTheme.collectAsStateWithLifecycle()
     val cardDensity by container.settings.cardDensity.collectAsStateWithLifecycle()
@@ -294,16 +271,6 @@ private fun VNotesApp(
             cardDensity = cardDensity,
             cardCornerStyle = cardCornerStyle,
         ) {
-            if (appLockEnabled && !appUnlocked) {
-                val hasPin by container.settings.hasAppPin.collectAsStateWithLifecycle()
-                AppLockOverlay(
-                    hasPinFallback = hasPin,
-                    onVerifyPin = { pin -> container.settings.verifyAppPin(pin) },
-                    onUnlocked = onAppUnlocked,
-                )
-                return@NotesTheme
-            }
-
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val isTablet = maxWidth >= 840.dp
                 val navController = rememberNavController()
@@ -791,148 +758,6 @@ private fun TabletEmptyDetailPlaceholder(onCreateNote: () -> Unit) {
             )
             FilledTonalButton(onClick = onCreateNote) {
                 Text(stringResource(R.string.shortcut_new_note))
-            }
-        }
-    }
-}
-
-@Composable
-private fun AppLockOverlay(
-    hasPinFallback: Boolean,
-    onVerifyPin: (String) -> Boolean,
-    onUnlocked: () -> Unit,
-) {
-    val context = LocalContext.current
-    val activity = context as? FragmentActivity
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var bioAvailable by remember(context) { mutableStateOf(BiometricGate.isAvailable(context)) }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
-    var pinInput by remember { mutableStateOf("") }
-    var showPinEntry by remember(bioAvailable, hasPinFallback) { mutableStateOf(!bioAvailable && hasPinFallback) }
-    val promptTitle = stringResource(R.string.app_lock_prompt_title)
-    val promptSubtitle = stringResource(R.string.app_lock_prompt_subtitle)
-    val unavailableMsg = stringResource(R.string.app_lock_fail_closed_hint)
-    val wrongPinMsg = stringResource(R.string.app_lock_pin_wrong)
-
-    DisposableEffect(lifecycleOwner, context) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                val availableNow = BiometricGate.isAvailable(context)
-                if (availableNow != bioAvailable) {
-                    bioAvailable = availableNow
-                    if (availableNow) errorMsg = null
-                }
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    fun triggerAuth() {
-        errorMsg = null
-        val availableNow = BiometricGate.isAvailable(context)
-        bioAvailable = availableNow
-        if (activity == null || !availableNow) {
-            // Fail-closed: KHÔNG tự động mở khoá khi sinh trắc học không khả dụng.
-            if (hasPinFallback) {
-                showPinEntry = true
-            } else {
-                errorMsg = unavailableMsg
-            }
-            return
-        }
-        BiometricGate.authenticate(
-            activity = activity,
-            title = promptTitle,
-            subtitle = promptSubtitle,
-            onSuccess = onUnlocked,
-            onUnavailable = {
-                if (hasPinFallback) showPinEntry = true else errorMsg = unavailableMsg
-            },
-            onError = { errorMsg = it },
-        )
-    }
-
-    LaunchedEffect(Unit) {
-        if (bioAvailable) triggerAuth()
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(32.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(
-                Icons.Default.Lock,
-                contentDescription = null,
-                modifier = Modifier.size(56.dp),
-                tint = MaterialTheme.colorScheme.primary,
-            )
-            Text(
-                text = stringResource(R.string.app_lock_screen_title),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = errorMsg ?: if (!bioAvailable && !hasPinFallback) {
-                    unavailableMsg
-                } else {
-                    stringResource(R.string.app_lock_prompt_subtitle)
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (errorMsg != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            if (showPinEntry && hasPinFallback) {
-                OutlinedTextField(
-                    value = pinInput,
-                    onValueChange = { raw ->
-                        pinInput = raw.filter { it.isDigit() }.take(12)
-                        errorMsg = null
-                    },
-                    label = { Text(stringResource(R.string.app_lock_pin_hint)) },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    modifier = Modifier.testTag("app_lock_pin_input"),
-                )
-                Button(
-                    onClick = {
-                        if (onVerifyPin(pinInput)) {
-                            pinInput = ""
-                            onUnlocked()
-                        } else {
-                            pinInput = ""
-                            errorMsg = wrongPinMsg
-                        }
-                    },
-                    modifier = Modifier.testTag("app_lock_pin_submit_button"),
-                ) {
-                    Text(stringResource(R.string.app_lock_unlock_button))
-                }
-            } else {
-                Spacer(Modifier.height(8.dp))
-                Button(
-                    onClick = { triggerAuth() },
-                    modifier = Modifier.testTag("app_lock_retry_button"),
-                ) {
-                    Text(stringResource(R.string.app_lock_unlock_button))
-                }
-                if (hasPinFallback) {
-                    FilledTonalButton(
-                        onClick = { showPinEntry = true },
-                        modifier = Modifier.testTag("app_lock_use_pin_button"),
-                    ) {
-                        Text(stringResource(R.string.app_lock_use_pin))
-                    }
-                }
             }
         }
     }

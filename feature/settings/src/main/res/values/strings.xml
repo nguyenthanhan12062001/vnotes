@@ -215,4 +215,10 @@
     <string name="settings_language_picker_title">Choose language</string>
     <string name="settings_privacy_dialog_title">Offline privacy</string>
     <string name="settings_privacy_close">Got it</string>
+
+    <string name="settings_security_temp_disabled_badge">Paused</string>
+    <string name="settings_security_temp_disabled_summary">App lock temporarily disabled</string>
+    <string name="settings_security_status_temp_disabled">App lock temporarily disabled</string>
+    <string name="settings_security_status_temp_disabled_desc">App lock is temporarily disabled while screen-lock detection is being updated. Per-note lock and encryption still work.</string>
+    <string name="settings_app_lock_temp_disabled_desc">Temporarily disabled while fixing device PIN detection</string>
 </resources>

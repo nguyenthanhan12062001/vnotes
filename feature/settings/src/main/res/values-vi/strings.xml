@@ -214,4 +214,10 @@
     <string name="settings_language_picker_title">Chọn ngôn ngữ</string>
     <string name="settings_privacy_dialog_title">Quyền riêng tư ngoại tuyến</string>
     <string name="settings_privacy_close">Đã hiểu</string>
+
+    <string name="settings_security_temp_disabled_badge">Tạm tắt</string>
+    <string name="settings_security_temp_disabled_summary">Khoá ứng dụng đang tạm vô hiệu hoá</string>
+    <string name="settings_security_status_temp_disabled">Khoá ứng dụng đang tạm tắt</string>
+    <string name="settings_security_status_temp_disabled_desc">Tính năng khoá toàn ứng dụng đang tạm vô hiệu hoá để hoàn thiện nhận diện khoá màn hình. Khoá và mã hoá từng ghi chú vẫn hoạt động.</string>
+    <string name="settings_app_lock_temp_disabled_desc">Đang tạm vô hiệu hoá để khắc phục lỗi nhận diện khoá màn hình</string>
 </resources>

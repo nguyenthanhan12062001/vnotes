@@ -1,6 +1,5 @@
 package com.an.notes.feature.settings
 
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -19,7 +18,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pin
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -31,14 +29,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.an.notes.core.data.security.BiometricGate
 
-/** Trang con: Bảo mật, khoá ứng dụng, mã PIN dự phòng & cam kết mã hoá ngoại tuyến. */
+/**
+ * Trang con: Bảo mật & cam kết mã hoá ngoại tuyến.
+ * Khoá toàn ứng dụng hiện đang tạm vô hiệu hoá cho đến khi hoàn tất nhận diện khoá màn hình.
+ */
 @Composable
 fun SettingsSecurityPage(
     appLockEnabled: Boolean,
@@ -47,20 +46,17 @@ fun SettingsSecurityPage(
     onOpenPinDialog: () -> Unit,
     onClearAppPin: () -> Unit,
 ) {
-    val context = LocalContext.current
     val scheme = MaterialTheme.colorScheme
-    val lockUnavailableMsg = stringResource(R.string.settings_app_lock_unavailable)
-    val isProtected = appLockEnabled || hasAppPin
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // Thẻ trạng thái bảo vệ nổi bật
+        // Thẻ trạng thái: thông báo tính năng khoá toàn ứng dụng đang tạm tắt
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(22.dp),
-            color = if (isProtected) scheme.primaryContainer.copy(alpha = 0.55f) else scheme.surfaceContainerLow,
+            color = scheme.surfaceContainerLow,
             border = BorderStroke(
                 width = 1.dp,
-                color = if (isProtected) scheme.primary.copy(alpha = 0.4f) else scheme.outlineVariant.copy(alpha = 0.6f),
+                color = scheme.outlineVariant.copy(alpha = 0.6f),
             ),
         ) {
             Row(
@@ -73,31 +69,27 @@ fun SettingsSecurityPage(
                     modifier = Modifier
                         .size(46.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(if (isProtected) scheme.primary else scheme.surfaceContainerHigh),
+                        .background(scheme.surfaceContainerHigh),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = if (isProtected) Icons.Default.VerifiedUser else Icons.Default.Lock,
+                        imageVector = Icons.Default.Lock,
                         contentDescription = null,
-                        tint = if (isProtected) scheme.onPrimary else scheme.onSurfaceVariant,
+                        tint = scheme.onSurfaceVariant,
                         modifier = Modifier.size(24.dp),
                     )
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(
-                            if (appLockEnabled) R.string.settings_security_status_on else R.string.settings_security_status_off,
-                        ),
+                        text = stringResource(R.string.settings_security_status_temp_disabled),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = scheme.onSurface,
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        text = stringResource(
-                            if (appLockEnabled) R.string.settings_security_status_on_desc else R.string.settings_security_status_off_desc,
-                        ),
+                        text = stringResource(R.string.settings_security_status_temp_disabled_desc),
                         style = MaterialTheme.typography.bodySmall,
                         color = scheme.onSurfaceVariant,
                     )
@@ -112,14 +104,11 @@ fun SettingsSecurityPage(
             )
             SwitchRow(
                 title = stringResource(R.string.settings_app_lock_title),
-                description = stringResource(R.string.settings_app_lock_desc),
-                checked = appLockEnabled,
-                onCheckedChange = { enable ->
-                    if (enable && !BiometricGate.isAvailable(context) && !hasAppPin) {
-                        Toast.makeText(context, lockUnavailableMsg, Toast.LENGTH_LONG).show()
-                    } else {
-                        onToggleAppLock(enable)
-                    }
+                description = stringResource(R.string.settings_app_lock_temp_disabled_desc),
+                checked = false,
+                enabled = false,
+                onCheckedChange = {
+                    if (appLockEnabled) onToggleAppLock(false)
                 },
             )
             Spacer(Modifier.height(10.dp))
@@ -134,7 +123,7 @@ fun SettingsSecurityPage(
                 Icon(
                     Icons.Default.Pin,
                     contentDescription = null,
-                    tint = scheme.primary,
+                    tint = scheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
                 )
                 Column(modifier = Modifier.weight(1f)) {
@@ -142,6 +131,7 @@ fun SettingsSecurityPage(
                         text = stringResource(R.string.settings_app_pin_title),
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Medium,
+                        color = scheme.onSurfaceVariant,
                     )
                     Text(
                         text = stringResource(R.string.settings_app_pin_desc),
@@ -154,6 +144,7 @@ fun SettingsSecurityPage(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(
                     onClick = onOpenPinDialog,
+                    enabled = false,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .heightIn(min = 48.dp)

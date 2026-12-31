@@ -111,10 +111,6 @@ fun SettingsHomePage(
         AppLanguage.ENGLISH -> stringResource(R.string.settings_language_english)
         AppLanguage.VIETNAMESE -> stringResource(R.string.settings_language_vietnamese)
     }
-    val lockLabel = stringResource(
-        if (appLockEnabled) R.string.settings_security_lock_on else R.string.settings_security_lock_off,
-    )
-    val pinBadge = if (hasAppPin) stringResource(R.string.settings_security_pin_set_badge) else null
     val backupSummary = stringResource(
         if (autoBackupTreeUri.isNotBlank()) R.string.settings_backup_summary_auto else R.string.settings_backup_summary_manual,
     )
@@ -174,8 +170,8 @@ fun SettingsHomePage(
         SettingsNavRow(
             icon = Icons.Default.Lock,
             title = stringResource(R.string.settings_section_security),
-            subtitle = "$lockLabel • ${stringResource(if (hasAppPin) R.string.settings_security_pin_set_badge else R.string.settings_security_pin_none)}",
-            badgeText = pinBadge,
+            subtitle = stringResource(R.string.settings_security_temp_disabled_summary),
+            badgeText = stringResource(R.string.settings_security_temp_disabled_badge),
             onClick = onOpenSecurity,
             testTag = "settings_nav_security",
         )
