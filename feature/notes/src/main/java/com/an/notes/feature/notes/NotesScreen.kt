@@ -2,8 +2,14 @@ package com.an.notes.feature.notes
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -11,6 +17,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -67,8 +74,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -92,6 +104,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import com.an.notes.core.common.settings.AppStyle
+import com.an.notes.core.common.settings.BottomDockStyle
 import com.an.notes.core.common.settings.NotebookCoverStyle
 import com.an.notes.core.common.settings.NotesViewMode
 import com.an.notes.core.data.db.NoteTemplateEntity
@@ -102,6 +115,7 @@ import com.an.notes.core.ui.theme.LocalAppStyle
 import com.an.notes.core.ui.theme.LocalIsDarkTheme
 import com.an.notes.core.ui.theme.LocalPaperPattern
 import com.an.notes.core.ui.theme.NotebookCoverCard
+import com.an.notes.core.ui.theme.NotebookShelfLedge
 import com.an.notes.core.ui.theme.notebookPaper
 
 /**
@@ -153,6 +167,9 @@ fun NotesScreen(
     onSaveNotebookCover: (NotebookEntity) -> Unit = {},
     requestFocusSearch: Boolean = false,
     onSearchFocusConsumed: () -> Unit = {},
+    bottomDockStyle: BottomDockStyle = BottomDockStyle.CLASSIC,
+    onNewDrawing: () -> Unit = {},
+    onNewAudio: () -> Unit = {},
 ) {
     var sheetNote by remember { mutableStateOf<NoteWithTags?>(null) }
     var notebookTargetId by remember { mutableStateOf<Long?>(null) }
@@ -163,11 +180,13 @@ fun NotesScreen(
     var showTemplatesSheet by remember { mutableStateOf(false) }
     var showCalendarView by remember { mutableStateOf(false) }
     var searchExpanded by remember { mutableStateOf(false) }
+    var speedDialOpen by remember { mutableStateOf(false) }
     val isSearchOpen = searchExpanded || state.query.isNotEmpty()
     val searchFocusRequester = remember { FocusRequester() }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val isFloatingDock = bottomDockStyle == BottomDockStyle.FLOATING_DOCK
 
-    BackHandler(enabled = isSearchOpen && !state.isSelectionMode) {
+    BackHandler(enabled = isSearchOpen && !state.isSelectionMode && !speedDialOpen) {
         onQuery("")
         searchExpanded = false
     }
@@ -187,52 +206,44 @@ fun NotesScreen(
     val otherNotes = remember(state.notes) { state.notes.filterNot { it.note.pinned } }
     val showSections = pinnedNotes.isNotEmpty() && otherNotes.isNotEmpty() && state.filter != NoteFilter.TRASH
 
-    Scaffold(
-        contentWindowInsets = WindowInsets.safeDrawing,
-        containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            KeepBottomBar(
-                onNewChecklist = onNewChecklist,
-                onNewRichNote = onNew,
-                onOpenTemplates = { showTemplatesSheet = true },
-                onEmptyTrash = if (state.filter == NoteFilter.TRASH && state.notes.isNotEmpty()) onEmptyTrash else null,
-            )
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = onNew,
-                shape = RoundedCornerShape(if (isNotebookMode) 14.dp else 18.dp),
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp),
-                modifier = Modifier.testTag("new_note_fab"),
-            ) {
-                Icon(
-                    Icons.Default.Add,
-                    contentDescription = stringResource(R.string.notes_new),
-                    modifier = Modifier.size(28.dp),
-                )
-            }
-        },
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .then(
-                    if (isNotebookMode) {
-                        Modifier.notebookPaper(
-                            pattern = paperPattern,
-                            darkTheme = darkTheme,
-                            showMarginLine = false,
-                            showBindingHoles = false,
-                            lineSpacingDp = 32.dp,
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            contentWindowInsets = WindowInsets.safeDrawing,
+            containerColor = MaterialTheme.colorScheme.background,
+            bottomBar = {
+                if (!isFloatingDock) {
+                    KeepBottomBar(
+                        onNewChecklist = onNewChecklist,
+                        onNewRichNote = onNew,
+                        onOpenTemplates = { showTemplatesSheet = true },
+                        onEmptyTrash = if (state.filter == NoteFilter.TRASH && state.notes.isNotEmpty()) onEmptyTrash else null,
+                    )
+                }
+            },
+            floatingActionButton = {
+                if (!isFloatingDock) {
+                    FloatingActionButton(
+                        onClick = onNew,
+                        shape = RoundedCornerShape(if (isNotebookMode) 14.dp else 18.dp),
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 4.dp),
+                        modifier = Modifier.testTag("new_note_fab"),
+                    ) {
+                        Icon(
+                            Icons.Default.Add,
+                            contentDescription = stringResource(R.string.notes_new),
+                            modifier = Modifier.size(28.dp),
                         )
-                    } else {
-                        Modifier
-                    },
-                ),
-        ) {
+                    }
+                }
+            },
+        ) { padding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+            ) {
             if (state.isSelectionMode) {
                 MultiSelectTopBar(
                     selectedCount = state.selectedIds.size,
@@ -320,6 +331,24 @@ fun NotesScreen(
                 )
             }
 
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .then(
+                        if (isNotebookMode) {
+                            Modifier.notebookPaper(
+                                pattern = paperPattern,
+                                darkTheme = darkTheme,
+                                showMarginLine = false,
+                                showBindingHoles = false,
+                                lineSpacingDp = 32.dp,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
             if (showCalendarView) {
                 CalendarNotesView(
                     notes = state.notes,
@@ -329,12 +358,21 @@ fun NotesScreen(
                     },
                 )
             } else if (state.notes.isEmpty()) {
-                EmptyState(filter = state.filter, hasQuery = state.query.isNotBlank())
+                EmptyState(
+                    filter = state.filter,
+                    hasQuery = state.query.isNotBlank(),
+                    isNotebookMode = isNotebookMode,
+                )
             } else if (viewMode == NotesViewMode.GRID) {
                 LazyVerticalStaggeredGrid(
                     columns = StaggeredGridCells.Fixed(2),
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp),
+                    contentPadding = PaddingValues(
+                        start = 12.dp,
+                        end = 12.dp,
+                        top = 8.dp,
+                        bottom = if (isFloatingDock) 104.dp else 24.dp,
+                    ),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalItemSpacing = 10.dp,
                 ) {
@@ -393,7 +431,12 @@ fun NotesScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 24.dp),
+                    contentPadding = PaddingValues(
+                        start = 14.dp,
+                        end = 14.dp,
+                        top = 8.dp,
+                        bottom = if (isFloatingDock) 104.dp else 24.dp,
+                    ),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     if (showSections) {
@@ -447,6 +490,22 @@ fun NotesScreen(
                     }
                 }
             }
+            }
+        }
+        }
+
+        if (isFloatingDock && !state.isSelectionMode) {
+            FloatingNotesDockOverlay(
+                speedDialOpen = speedDialOpen,
+                isNotebookMode = isNotebookMode,
+                onToggleSpeedDial = { speedDialOpen = it },
+                onNewText = onNew,
+                onNewChecklist = onNewChecklist,
+                onNewDrawing = onNewDrawing,
+                onNewAudio = onNewAudio,
+                onOpenTemplates = { showTemplatesSheet = true },
+                onEmptyTrash = if (state.filter == NoteFilter.TRASH && state.notes.isNotEmpty()) onEmptyTrash else null,
+            )
         }
     }
 
@@ -560,76 +619,48 @@ private fun KeepHeaderBar(
     onSettings: () -> Unit,
 ) {
     val primary = MaterialTheme.colorScheme.primary
-    val secondary = MaterialTheme.colorScheme.secondary
-    val tertiary = MaterialTheme.colorScheme.tertiary
-
-    val brandWordmark = remember(primary, secondary, tertiary) {
-        buildAnnotatedString {
-            withStyle(
-                SpanStyle(
-                    color = secondary,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 18.sp,
-                ),
-            ) {
-                append("V")
-            }
-            withStyle(
-                SpanStyle(
-                    brush = Brush.horizontalGradient(listOf(primary, tertiary)),
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 17.sp,
-                    letterSpacing = (-0.3).sp,
-                ),
-            ) {
-                append("Notes")
-            }
-        }
-    }
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 10.dp),
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-        tonalElevation = 2.dp,
-        shadowElevation = 2.dp,
+            .padding(
+                horizontal = if (searchExpanded) 10.dp else 4.dp,
+                vertical = 6.dp,
+            ),
+        shape = if (searchExpanded) RoundedCornerShape(24.dp) else RoundedCornerShape(0.dp),
+        color = if (searchExpanded) MaterialTheme.colorScheme.surfaceContainerLow else Color.Transparent,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
         AnimatedContent(
             targetState = searchExpanded,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            transitionSpec = {
+                if (targetState) {
+                    (fadeIn(tween(durationMillis = 240, delayMillis = 90)) +
+                        slideInHorizontally(tween(durationMillis = 280, delayMillis = 70)) { it / 5 }) togetherWith
+                        (fadeOut(tween(durationMillis = 220, delayMillis = 70)) +
+                            slideOutHorizontally(tween(durationMillis = 240, delayMillis = 40)) { -it / 6 })
+                } else {
+                    (fadeIn(tween(durationMillis = 240)) +
+                        slideInHorizontally(tween(durationMillis = 260)) { -it / 8 }) togetherWith
+                        fadeOut(tween(durationMillis = 180))
+                }
+            },
             label = "notes_header_search",
         ) { expanded ->
             if (!expanded) {
+                val brandRevealed = !searchExpanded
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .height(56.dp)
                         .padding(start = 10.dp, end = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
+                    AnimatedVNotesBrand(
+                        isRevealed = brandRevealed,
                         modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Image(
-                            painter = painterResource(CoreR.drawable.img_vnotes_logo),
-                            contentDescription = stringResource(CoreR.string.app_name),
-                            modifier = Modifier
-                                .size(26.dp)
-                                .clip(RoundedCornerShape(7.dp)),
-                            contentScale = ContentScale.Crop,
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        Text(
-                            text = brandWordmark,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    )
                     IconButton(
                         onClick = onExpandSearch,
                         modifier = Modifier.testTag("open_search_button"),
@@ -761,6 +792,111 @@ private fun KeepHeaderBar(
     }
 }
 
+/**
+ * Logo + chữ **VNotes** với hiệu ứng Text Reveal Animation (chạy chữ từng ký tự kèm
+ * quét vùng lộ chữ từ trái sang phải) mỗi khi đóng/mở thanh tìm kiếm.
+ */
+@Composable
+private fun AnimatedVNotesBrand(
+    isRevealed: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+    val tertiary = MaterialTheme.colorScheme.tertiary
+    val displayFont = MaterialTheme.typography.headlineMedium.fontFamily
+    val revealProgress = remember { Animatable(0f) }
+
+    LaunchedEffect(isRevealed) {
+        if (isRevealed) {
+            revealProgress.snapTo(0f)
+            revealProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 540, easing = FastOutSlowInEasing),
+            )
+        } else {
+            revealProgress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 220, easing = FastOutLinearInEasing),
+            )
+        }
+    }
+
+    val progress = revealProgress.value
+    val word = "VNotes"
+
+    BoxWithConstraints(modifier = modifier) {
+        val isCompactBrand = maxWidth < 126.dp
+        val logoSize = if (isCompactBrand) 28.dp else 32.dp
+        val vFontSize = if (isCompactBrand) 21.sp else 25.sp
+        val notesFontSize = if (isCompactBrand) 19.5.sp else 23.sp
+
+        val animatedWordmark = remember(progress, primary, secondary, tertiary, displayFont, isCompactBrand) {
+            buildAnnotatedString {
+                word.forEachIndexed { index, ch ->
+                    val charAlpha = ((progress * 1.65f) - index * 0.11f).coerceIn(0f, 1f)
+                    val color = if (index == 0) {
+                        secondary
+                    } else {
+                        lerp(primary, tertiary, (index - 1) / 4f)
+                    }
+                    withStyle(
+                        SpanStyle(
+                            color = color.copy(alpha = charAlpha),
+                            fontFamily = displayFont,
+                            fontWeight = if (index == 0) FontWeight.Black else FontWeight.ExtraBold,
+                            fontSize = if (index == 0) vFontSize else notesFontSize,
+                            letterSpacing = if (index == 0) (-0.2).sp else (-0.5).sp,
+                        ),
+                    ) {
+                        append(ch)
+                    }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Image(
+                painter = painterResource(CoreR.drawable.img_vnotes_logo),
+                contentDescription = stringResource(CoreR.string.app_name),
+                modifier = Modifier
+                    .size(logoSize)
+                    .graphicsLayer {
+                        val scale = 0.84f + 0.16f * progress
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = progress.coerceIn(0.15f, 1f)
+                    }
+                    .clip(RoundedCornerShape(9.dp)),
+                contentScale = ContentScale.Crop,
+            )
+            Spacer(Modifier.width(7.dp))
+            Box(modifier = Modifier.clipToBounds()) {
+                Text(
+                    text = animatedWordmark,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .graphicsLayer {
+                            translationY = (1f - progress) * 10.dp.toPx()
+                        }
+                        .drawWithContent {
+                            val revealFraction = (progress * 1.15f).coerceIn(0f, 1f)
+                            clipRect(right = size.width * revealFraction) {
+                                this@drawWithContent.drawContent()
+                            }
+                        }
+                        .testTag("brand_wordmark"),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(
@@ -856,6 +992,9 @@ private fun NotesFilterRow(
     onLockedOnly: (Boolean) -> Unit,
     onToggleColorFilters: () -> Unit,
 ) {
+    val chipColors = FilterChipDefaults.filterChipColors(
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -868,12 +1007,14 @@ private fun NotesFilterRow(
             selected = filter == NoteFilter.ACTIVE,
             onClick = { onFilter(NoteFilter.ACTIVE) },
             shape = RoundedCornerShape(999.dp),
+            colors = chipColors,
             label = { Text(stringResource(R.string.notes_filter_active)) },
         )
         FilterChip(
             selected = favoritesOnly,
             onClick = { onFavoritesOnly(!favoritesOnly) },
             shape = RoundedCornerShape(999.dp),
+            colors = chipColors,
             label = { Text(stringResource(R.string.notes_filter_favorites)) },
             leadingIcon = {
                 Icon(Icons.Default.Star, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -883,6 +1024,7 @@ private fun NotesFilterRow(
             selected = remindersOnly,
             onClick = { onRemindersOnly(!remindersOnly) },
             shape = RoundedCornerShape(999.dp),
+            colors = chipColors,
             label = { Text(stringResource(R.string.notes_filter_reminders)) },
             leadingIcon = {
                 Icon(Icons.Default.Notifications, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -892,6 +1034,7 @@ private fun NotesFilterRow(
             selected = lockedOnly,
             onClick = { onLockedOnly(!lockedOnly) },
             shape = RoundedCornerShape(999.dp),
+            colors = chipColors,
             label = { Text(stringResource(R.string.notes_filter_locked)) },
             leadingIcon = {
                 Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -901,6 +1044,7 @@ private fun NotesFilterRow(
             selected = colorFilterActive,
             onClick = onToggleColorFilters,
             shape = RoundedCornerShape(999.dp),
+            colors = chipColors,
             label = { Text(stringResource(R.string.notes_filter_color)) },
             leadingIcon = {
                 Icon(Icons.Default.Palette, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -910,12 +1054,14 @@ private fun NotesFilterRow(
             selected = filter == NoteFilter.ARCHIVED,
             onClick = { onFilter(NoteFilter.ARCHIVED) },
             shape = RoundedCornerShape(999.dp),
+            colors = chipColors,
             label = { Text(stringResource(R.string.notes_filter_archived)) },
         )
         FilterChip(
             selected = filter == NoteFilter.TRASH,
             onClick = { onFilter(NoteFilter.TRASH) },
             shape = RoundedCornerShape(999.dp),
+            colors = chipColors,
             label = { Text(stringResource(R.string.notes_filter_trash, trashCount)) },
         )
     }
@@ -946,7 +1092,7 @@ private fun NotebookCoversShelf(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp),
+                .padding(horizontal = 14.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             notebooks.forEachIndexed { idx, nb ->
@@ -979,6 +1125,10 @@ private fun NotebookCoversShelf(
                 }
             }
         }
+        NotebookShelfLedge(
+            darkTheme = LocalIsDarkTheme.current,
+            modifier = Modifier.padding(top = 1.dp),
+        )
     }
 }
 
@@ -1007,6 +1157,7 @@ private fun NotebookFilterRow(
                     Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(15.dp))
                 },
                 colors = FilterChipDefaults.filterChipColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                     selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 ),
@@ -1049,6 +1200,7 @@ private fun TagFilterRow(
                 onClick = { onTagFilter(if (selected) null else tag) },
                 shape = RoundedCornerShape(999.dp),
                 colors = FilterChipDefaults.filterChipColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                     selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 ),
@@ -1059,7 +1211,11 @@ private fun TagFilterRow(
 }
 
 @Composable
-private fun EmptyState(filter: NoteFilter, hasQuery: Boolean) {
+private fun EmptyState(
+    filter: NoteFilter,
+    hasQuery: Boolean,
+    isNotebookMode: Boolean = false,
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1081,23 +1237,51 @@ private fun EmptyState(filter: NoteFilter, hasQuery: Boolean) {
             )
         }
         Spacer(Modifier.height(20.dp))
-        Text(
-            text = when {
-                hasQuery -> stringResource(R.string.notes_empty_search)
-                filter == NoteFilter.TRASH -> stringResource(R.string.notes_empty_trash_hint)
-                filter == NoteFilter.ARCHIVED -> stringResource(R.string.notes_empty_archived)
-                else -> stringResource(R.string.notes_empty_all)
-            },
-            style = MaterialTheme.typography.titleMedium,
-            textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = stringResource(R.string.notes_empty_subtitle),
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        val titleText = when {
+            hasQuery -> stringResource(R.string.notes_empty_search)
+            filter == NoteFilter.TRASH -> stringResource(R.string.notes_empty_trash_hint)
+            filter == NoteFilter.ARCHIVED -> stringResource(R.string.notes_empty_archived)
+            else -> stringResource(R.string.notes_empty_all)
+        }
+        if (isNotebookMode) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.background.copy(alpha = 0.94f),
+                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = titleText,
+                        style = MaterialTheme.typography.titleMedium,
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(R.string.notes_empty_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        } else {
+            Text(
+                text = titleText,
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = stringResource(R.string.notes_empty_subtitle),
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }

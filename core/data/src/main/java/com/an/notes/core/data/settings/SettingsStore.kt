@@ -1,8 +1,10 @@
 package com.an.notes.core.data.settings
 
 import android.content.Context
+import com.an.notes.core.common.settings.AccentTheme
 import com.an.notes.core.common.settings.AppLanguage
 import com.an.notes.core.common.settings.AppStyle
+import com.an.notes.core.common.settings.BottomDockStyle
 import com.an.notes.core.common.settings.NoteFont
 import com.an.notes.core.common.settings.NotesViewMode
 import com.an.notes.core.common.settings.PaperPattern
@@ -47,6 +49,12 @@ class SettingsStore(context: Context) {
 
     private val _pageFlipSound = MutableStateFlow(prefs.getBoolean(KEY_PAGE_FLIP_SOUND, true))
     val pageFlipSound: StateFlow<Boolean> = _pageFlipSound.asStateFlow()
+
+    private val _bottomDockStyle = MutableStateFlow(BottomDockStyle.fromName(prefs.getString(KEY_BOTTOM_DOCK, null)))
+    val bottomDockStyle: StateFlow<BottomDockStyle> = _bottomDockStyle.asStateFlow()
+
+    private val _accentTheme = MutableStateFlow(AccentTheme.fromName(prefs.getString(KEY_ACCENT_THEME, null)))
+    val accentTheme: StateFlow<AccentTheme> = _accentTheme.asStateFlow()
 
     fun setThemeMode(mode: ThemeMode) {
         prefs.edit().putString(KEY_THEME, mode.name).apply()
@@ -93,6 +101,16 @@ class SettingsStore(context: Context) {
         _pageFlipSound.value = enabled
     }
 
+    fun setBottomDockStyle(style: BottomDockStyle) {
+        prefs.edit().putString(KEY_BOTTOM_DOCK, style.name).apply()
+        _bottomDockStyle.value = style
+    }
+
+    fun setAccentTheme(accent: AccentTheme) {
+        prefs.edit().putString(KEY_ACCENT_THEME, accent.name).apply()
+        _accentTheme.value = accent
+    }
+
     private companion object {
         const val PREFS_NAME = "vnotes_settings"
         const val KEY_THEME = "theme_mode"
@@ -104,5 +122,7 @@ class SettingsStore(context: Context) {
         const val KEY_VIEW_MODE = "notes_view_mode"
         const val KEY_APP_LOCK = "app_lock_enabled"
         const val KEY_PAGE_FLIP_SOUND = "page_flip_sound"
+        const val KEY_BOTTOM_DOCK = "bottom_dock_style"
+        const val KEY_ACCENT_THEME = "accent_theme"
     }
 }

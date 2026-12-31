@@ -7,7 +7,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.an.notes.core.common.crypto.PasswordCrypto
 import com.an.notes.core.common.model.AppJson
 import com.an.notes.core.common.model.ExportPayload
+import com.an.notes.core.common.settings.AccentTheme
 import com.an.notes.core.common.settings.AppLanguage
+import com.an.notes.core.common.settings.BottomDockStyle
 import com.an.notes.core.common.settings.ThemeMode
 import com.an.notes.core.data.db.NoteEntity
 import com.an.notes.core.data.db.NotesDatabase
@@ -100,11 +102,15 @@ class SettingsViewModelRobolectricTest {
     @Test
     fun appearanceAndLanguageSetters_delegateToSettingsStore() {
         vm.setThemeMode(ThemeMode.DARK)
-        vm.setDynamicColor(false)
+        vm.setDynamicColor(true)
+        vm.setAccentTheme(AccentTheme.CHERRY)
+        vm.setBottomDockStyle(BottomDockStyle.FLOATING_DOCK)
         vm.setLanguage(AppLanguage.ENGLISH)
 
         assertEquals(ThemeMode.DARK, vm.themeMode.value)
         assertFalse(vm.dynamicColor.value)
+        assertEquals(AccentTheme.CHERRY, vm.accentTheme.value)
+        assertEquals(BottomDockStyle.FLOATING_DOCK, vm.bottomDockStyle.value)
         assertEquals(AppLanguage.ENGLISH, vm.language.value)
     }
 

@@ -10,6 +10,17 @@
     <string name="settings_dynamic_color">System colors</string>
     <string name="settings_dynamic_color_desc">Use Material You palette (Android 12+)</string>
     <string name="settings_dynamic_color_unsupported">Requires Android 12 or newer</string>
+    <string name="settings_preview_title">Live preview</string>
+    <string name="settings_preview_note_title">Morning ideas</string>
+    <string name="settings_preview_note_body">Clean paper, crisp ink and fast capture</string>
+    <string name="settings_accent_color_label">Accent palette</string>
+    <string name="settings_accent_overridden_by_system">System colors are active; picking a preset switches to custom palette.</string>
+    <string name="settings_accent_default">VNotes Blue</string>
+    <string name="settings_accent_ocean">Ocean</string>
+    <string name="settings_accent_forest">Forest</string>
+    <string name="settings_accent_cherry">Cherry</string>
+    <string name="settings_accent_amber">Amber</string>
+    <string name="settings_accent_lavender">Lavender</string>
     <string name="settings_section_font">Default Vietnamese font</string>
     <string name="settings_section_app_style">Notebook style</string>
     <string name="settings_style_modern">Modern (Google Keep)</string>
@@ -21,6 +32,11 @@
     <string name="settings_paper_blank">Blank</string>
     <string name="settings_page_flip_sound">Page-flip sound</string>
     <string name="settings_page_flip_sound_desc">Play a subtle paper sound when opening a note in Notebook style</string>
+    <string name="settings_section_bottom_dock">Bottom toolbar style</string>
+    <string name="settings_dock_classic">Default (flat bar + single + button)</string>
+    <string name="settings_dock_classic_desc">Familiar full-width bottom bar with a standard create button</string>
+    <string name="settings_dock_floating">Floating pill dock + Speed Dial</string>
+    <string name="settings_dock_floating_desc">Translucent floating bar with quick-expand buttons for text, checklist, drawing &amp; voice</string>
 
     <string name="settings_section_security">Security</string>
     <string name="settings_app_lock_title">App lock</string>

@@ -2,7 +2,9 @@ package com.an.notes.core.data.settings
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.an.notes.core.common.settings.AccentTheme
 import com.an.notes.core.common.settings.AppLanguage
+import com.an.notes.core.common.settings.BottomDockStyle
 import com.an.notes.core.common.settings.NoteFont
 import com.an.notes.core.common.settings.NotesViewMode
 import com.an.notes.core.common.settings.ThemeMode
@@ -35,6 +37,8 @@ class SettingsStoreRobolectricTest {
         assertEquals(AppLanguage.SYSTEM, store.language.value)
         assertEquals(NoteFont.BE_VIETNAM_PRO, store.defaultFont.value)
         assertEquals(NotesViewMode.GRID, store.viewMode.value)
+        assertEquals(BottomDockStyle.CLASSIC, store.bottomDockStyle.value)
+        assertEquals(AccentTheme.DEFAULT, store.accentTheme.value)
     }
 
     @Test
@@ -45,12 +49,16 @@ class SettingsStoreRobolectricTest {
         first.setLanguage(AppLanguage.VIETNAMESE)
         first.setDefaultFont(NoteFont.PATRICK_HAND)
         first.setViewMode(NotesViewMode.LIST)
+        first.setBottomDockStyle(BottomDockStyle.FLOATING_DOCK)
+        first.setAccentTheme(AccentTheme.OCEAN)
 
         assertEquals(ThemeMode.DARK, first.themeMode.value)
         assertTrue(first.dynamicColor.value)
         assertEquals(AppLanguage.VIETNAMESE, first.language.value)
         assertEquals(NoteFont.PATRICK_HAND, first.defaultFont.value)
         assertEquals(NotesViewMode.LIST, first.viewMode.value)
+        assertEquals(BottomDockStyle.FLOATING_DOCK, first.bottomDockStyle.value)
+        assertEquals(AccentTheme.OCEAN, first.accentTheme.value)
 
         val reloaded = SettingsStore(context)
         assertEquals(ThemeMode.DARK, reloaded.themeMode.value)
@@ -58,5 +66,7 @@ class SettingsStoreRobolectricTest {
         assertEquals(AppLanguage.VIETNAMESE, reloaded.language.value)
         assertEquals(NoteFont.PATRICK_HAND, reloaded.defaultFont.value)
         assertEquals(NotesViewMode.LIST, reloaded.viewMode.value)
+        assertEquals(BottomDockStyle.FLOATING_DOCK, reloaded.bottomDockStyle.value)
+        assertEquals(AccentTheme.OCEAN, reloaded.accentTheme.value)
     }
 }

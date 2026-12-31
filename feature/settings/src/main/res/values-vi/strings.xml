@@ -9,6 +9,17 @@
     <string name="settings_dynamic_color">Màu theo hệ thống</string>
     <string name="settings_dynamic_color_desc">Dùng bảng màu Material You (Android 12+)</string>
     <string name="settings_dynamic_color_unsupported">Chỉ hỗ trợ Android 12 trở lên</string>
+    <string name="settings_preview_title">Xem trước trực tiếp</string>
+    <string name="settings_preview_note_title">Ý tưởng sáng nay</string>
+    <string name="settings_preview_note_body">Nét chữ rõ ràng, bố cục gọn đẹp mắt</string>
+    <string name="settings_accent_color_label">Màu nhấn chủ đạo</string>
+    <string name="settings_accent_overridden_by_system">Đang dùng màu hệ thống; chọn màu bên dưới sẽ tắt tự động theo hệ thống.</string>
+    <string name="settings_accent_default">Xanh VNotes</string>
+    <string name="settings_accent_ocean">Đại dương</string>
+    <string name="settings_accent_forest">Rừng xanh</string>
+    <string name="settings_accent_cherry">Anh đào</string>
+    <string name="settings_accent_amber">Hổ phách</string>
+    <string name="settings_accent_lavender">Oải hương</string>
     <string name="settings_section_font">Phông chữ tiếng Việt mặc định</string>
     <string name="settings_section_app_style">Phong cách sổ tay</string>
     <string name="settings_style_modern">Hiện đại (kiểu Google Keep)</string>
@@ -20,6 +31,11 @@
     <string name="settings_paper_blank">Giấy trơn</string>
     <string name="settings_page_flip_sound">Âm thanh lật trang</string>
     <string name="settings_page_flip_sound_desc">Phát tiếng giấy nhẹ khi mở ghi chú ở chế độ Sổ tay</string>
+    <string name="settings_section_bottom_dock">Thanh công cụ dưới đáy</string>
+    <string name="settings_dock_classic">Mặc định (thanh phẳng + nút + đơn)</string>
+    <string name="settings_dock_classic_desc">Thanh công cụ quen thuộc tràn cạnh dưới cùng nút tạo ghi chú chuẩn</string>
+    <string name="settings_dock_floating">Thanh nổi viên thuốc + Nút mở rộng</string>
+    <string name="settings_dock_floating_desc">Thanh công cụ nổi bán trong suốt cùng nút + bung nhanh ghi chú, danh sách, vẽ &amp; ghi âm</string>
 
     <string name="settings_section_security">Bảo mật</string>
     <string name="settings_app_lock_title">Khoá ứng dụng</string>

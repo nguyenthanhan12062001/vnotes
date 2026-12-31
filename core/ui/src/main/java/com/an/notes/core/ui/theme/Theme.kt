@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.an.notes.core.common.settings.AccentTheme
 import com.an.notes.core.common.settings.AppStyle
 import com.an.notes.core.common.settings.NoteFont
 import com.an.notes.core.common.settings.PaperPattern
@@ -40,6 +41,9 @@ val LocalAppStyle = staticCompositionLocalOf { AppStyle.MODERN }
 
 /** Kiểu giấy sổ tay: RULED / GRID / DOTTED / BLANK. */
 val LocalPaperPattern = staticCompositionLocalOf { PaperPattern.RULED }
+
+/** Bộ màu nhấn chủ đạo hiện tại. */
+val LocalAccentTheme = staticCompositionLocalOf { AccentTheme.DEFAULT }
 
 private val BrandBlue = Color(0xFF1B64E7)
 private val BrandBlueDark = Color(0xFF91B7FF)
@@ -262,32 +266,189 @@ private fun buildTypography(base: FontFamily, display: FontFamily): Typography =
     ),
 )
 
-/**
- * Theme chính của VNotes: cảm hứng Google Keep ấm áp, tối giản, phông chữ tiếng Việt
- * sắc nét và 12 bảng màu thẻ ghi chú.
- */
-@Composable
-fun NotesTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = false,
-    defaultFont: NoteFont = NoteFont.BE_VIETNAM_PRO,
-    appStyle: AppStyle = AppStyle.MODERN,
-    paperPattern: PaperPattern = PaperPattern.RULED,
-    content: @Composable () -> Unit,
-) {
-    val context = LocalContext.current
-    val hostActivity = LocalHostActivity.current
-    val dynamicSupported = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    val dynamicScheme: ColorScheme? = if (dynamicSupported) {
-        val dynamicContext = hostActivity ?: context.applicationContext ?: context
-        if (darkTheme) dynamicDarkColorScheme(dynamicContext) else dynamicLightColorScheme(dynamicContext)
-    } else {
-        null
-    }
+private data class AccentTokenSet(
+    val primary: Color,
+    val onPrimary: Color,
+    val primaryContainer: Color,
+    val onPrimaryContainer: Color,
+    val secondary: Color,
+    val onSecondary: Color,
+    val secondaryContainer: Color,
+    val onSecondaryContainer: Color,
+    val tertiary: Color,
+    val tertiaryContainer: Color,
+    val onTertiaryContainer: Color,
+)
 
-    val colorScheme = when {
-        appStyle == AppStyle.NOTEBOOK && dynamicScheme != null -> {
-            val base = if (darkTheme) NotebookDarkColors else NotebookLightColors
+private fun accentTokens(accent: AccentTheme, darkTheme: Boolean): AccentTokenSet? = when (accent) {
+    AccentTheme.DEFAULT -> null
+    AccentTheme.OCEAN -> if (darkTheme) {
+        AccentTokenSet(
+            primary = Color(0xFF7DD3FC),
+            onPrimary = Color(0xFF00344A),
+            primaryContainer = Color(0xFF034C6B),
+            onPrimaryContainer = Color(0xFFC9ECFF),
+            secondary = Color(0xFF5EEAD4),
+            onSecondary = Color(0xFF003731),
+            secondaryContainer = Color(0xFF0E4D46),
+            onSecondaryContainer = Color(0xFFCCFBF1),
+            tertiary = Color(0xFF93C5FD),
+            tertiaryContainer = Color(0xFF1E3A8A),
+            onTertiaryContainer = Color(0xFFDBEAFE),
+        )
+    } else {
+        AccentTokenSet(
+            primary = Color(0xFF0284C7),
+            onPrimary = Color(0xFFFFFFFF),
+            primaryContainer = Color(0xFFE0F2FE),
+            onPrimaryContainer = Color(0xFF082F49),
+            secondary = Color(0xFF0D9488),
+            onSecondary = Color(0xFFFFFFFF),
+            secondaryContainer = Color(0xFFCCFBF1),
+            onSecondaryContainer = Color(0xFF042F2E),
+            tertiary = Color(0xFF2563EB),
+            tertiaryContainer = Color(0xFFDBEAFE),
+            onTertiaryContainer = Color(0xFF1E3A8A),
+        )
+    }
+    AccentTheme.FOREST -> if (darkTheme) {
+        AccentTokenSet(
+            primary = Color(0xFF86EFAC),
+            onPrimary = Color(0xFF052E16),
+            primaryContainer = Color(0xFF16532D),
+            onPrimaryContainer = Color(0xFFDCFCE7),
+            secondary = Color(0xFFA7F3D0),
+            onSecondary = Color(0xFF022C22),
+            secondaryContainer = Color(0xFF065F46),
+            onSecondaryContainer = Color(0xFFD1FAE5),
+            tertiary = Color(0xFFFDE047),
+            tertiaryContainer = Color(0xFF422006),
+            onTertiaryContainer = Color(0xFFFEF9C3),
+        )
+    } else {
+        AccentTokenSet(
+            primary = Color(0xFF15803D),
+            onPrimary = Color(0xFFFFFFFF),
+            primaryContainer = Color(0xFFDCFCE7),
+            onPrimaryContainer = Color(0xFF052E16),
+            secondary = Color(0xFF059669),
+            onSecondary = Color(0xFFFFFFFF),
+            secondaryContainer = Color(0xFFD1FAE5),
+            onSecondaryContainer = Color(0xFF022C22),
+            tertiary = Color(0xFFCA8A04),
+            tertiaryContainer = Color(0xFFFEF9C3),
+            onTertiaryContainer = Color(0xFF422006),
+        )
+    }
+    AccentTheme.CHERRY -> if (darkTheme) {
+        AccentTokenSet(
+            primary = Color(0xFFFDA4AF),
+            onPrimary = Color(0xFF4C0519),
+            primaryContainer = Color(0xFF881337),
+            onPrimaryContainer = Color(0xFFFFE4E6),
+            secondary = Color(0xFFF9A8D4),
+            onSecondary = Color(0xFF500724),
+            secondaryContainer = Color(0xFF831843),
+            onSecondaryContainer = Color(0xFFFCE7F3),
+            tertiary = Color(0xFFFDBA74),
+            tertiaryContainer = Color(0xFF7C2D12),
+            onTertiaryContainer = Color(0xFFFFEDD5),
+        )
+    } else {
+        AccentTokenSet(
+            primary = Color(0xFFE11D48),
+            onPrimary = Color(0xFFFFFFFF),
+            primaryContainer = Color(0xFFFFE4E6),
+            onPrimaryContainer = Color(0xFF4C0519),
+            secondary = Color(0xFFDB2777),
+            onSecondary = Color(0xFFFFFFFF),
+            secondaryContainer = Color(0xFFFCE7F3),
+            onSecondaryContainer = Color(0xFF500724),
+            tertiary = Color(0xFFEA580C),
+            tertiaryContainer = Color(0xFFFFEDD5),
+            onTertiaryContainer = Color(0xFF431407),
+        )
+    }
+    AccentTheme.AMBER -> if (darkTheme) {
+        AccentTokenSet(
+            primary = Color(0xFFFCD34D),
+            onPrimary = Color(0xFF451A03),
+            primaryContainer = Color(0xFF78350F),
+            onPrimaryContainer = Color(0xFFFEF3C7),
+            secondary = Color(0xFFFDBA74),
+            onSecondary = Color(0xFF431407),
+            secondaryContainer = Color(0xFF7C2D12),
+            onSecondaryContainer = Color(0xFFFFEDD5),
+            tertiary = Color(0xFFFB7185),
+            tertiaryContainer = Color(0xFF881337),
+            onTertiaryContainer = Color(0xFFFFE4E6),
+        )
+    } else {
+        AccentTokenSet(
+            primary = Color(0xFFD97706),
+            onPrimary = Color(0xFFFFFFFF),
+            primaryContainer = Color(0xFFFEF3C7),
+            onPrimaryContainer = Color(0xFF451A03),
+            secondary = Color(0xFFEA580C),
+            onSecondary = Color(0xFFFFFFFF),
+            secondaryContainer = Color(0xFFFFEDD5),
+            onSecondaryContainer = Color(0xFF431407),
+            tertiary = Color(0xFFBE123C),
+            tertiaryContainer = Color(0xFFFFE4E6),
+            onTertiaryContainer = Color(0xFF4C0519),
+        )
+    }
+    AccentTheme.LAVENDER -> if (darkTheme) {
+        AccentTokenSet(
+            primary = Color(0xFFC4B5FD),
+            onPrimary = Color(0xFF2E1065),
+            primaryContainer = Color(0xFF4C1D95),
+            onPrimaryContainer = Color(0xFFEDE9FE),
+            secondary = Color(0xFFF0ABFC),
+            onSecondary = Color(0xFF4A044E),
+            secondaryContainer = Color(0xFF701A75),
+            onSecondaryContainer = Color(0xFFFAE8FF),
+            tertiary = Color(0xFF93C5FD),
+            tertiaryContainer = Color(0xFF1E3A8A),
+            onTertiaryContainer = Color(0xFFDBEAFE),
+        )
+    } else {
+        AccentTokenSet(
+            primary = Color(0xFF7C3AED),
+            onPrimary = Color(0xFFFFFFFF),
+            primaryContainer = Color(0xFFEDE9FE),
+            onPrimaryContainer = Color(0xFF2E1065),
+            secondary = Color(0xFFC026D3),
+            onSecondary = Color(0xFFFFFFFF),
+            secondaryContainer = Color(0xFFFAE8FF),
+            onSecondaryContainer = Color(0xFF4A044E),
+            tertiary = Color(0xFF2563EB),
+            tertiaryContainer = Color(0xFFDBEAFE),
+            onTertiaryContainer = Color(0xFF1E3A8A),
+        )
+    }
+}
+
+/** Màu đại diện của từng bộ màu nhấn để hiển thị trong bộ chọn Cài đặt. */
+fun accentSwatchColor(accent: AccentTheme, darkTheme: Boolean = false): Color = when (accent) {
+    AccentTheme.DEFAULT -> if (darkTheme) BrandBlueDark else BrandBlue
+    else -> accentTokens(accent, darkTheme)?.primary ?: BrandBlue
+}
+
+/** Resolve bảng màu đầy đủ cho app và thẻ xem trước trong Cài đặt. */
+fun resolveNotesColorScheme(
+    darkTheme: Boolean,
+    appStyle: AppStyle,
+    accentTheme: AccentTheme = AccentTheme.DEFAULT,
+    dynamicScheme: ColorScheme? = null,
+): ColorScheme {
+    val base = when {
+        appStyle == AppStyle.NOTEBOOK -> if (darkTheme) NotebookDarkColors else NotebookLightColors
+        darkTheme -> DarkColors
+        else -> LightColors
+    }
+    if (dynamicScheme != null) {
+        return if (appStyle == AppStyle.NOTEBOOK) {
             base.copy(
                 primary = dynamicScheme.primary,
                 onPrimary = dynamicScheme.onPrimary,
@@ -303,12 +464,56 @@ fun NotesTheme(
                 tertiaryContainer = dynamicScheme.tertiaryContainer,
                 onTertiaryContainer = dynamicScheme.onTertiaryContainer,
             )
+        } else {
+            dynamicScheme
         }
-        appStyle == AppStyle.NOTEBOOK -> if (darkTheme) NotebookDarkColors else NotebookLightColors
-        dynamicScheme != null -> dynamicScheme
-        darkTheme -> DarkColors
-        else -> LightColors
     }
+    val tokens = accentTokens(accentTheme, darkTheme) ?: return base
+    return base.copy(
+        primary = tokens.primary,
+        onPrimary = tokens.onPrimary,
+        primaryContainer = tokens.primaryContainer,
+        onPrimaryContainer = tokens.onPrimaryContainer,
+        secondary = tokens.secondary,
+        onSecondary = tokens.onSecondary,
+        secondaryContainer = tokens.secondaryContainer,
+        onSecondaryContainer = tokens.onSecondaryContainer,
+        tertiary = tokens.tertiary,
+        tertiaryContainer = tokens.tertiaryContainer,
+        onTertiaryContainer = tokens.onTertiaryContainer,
+    )
+}
+
+/**
+ * Theme chính của VNotes: cảm hứng Google Keep ấm áp, tối giản, phông chữ tiếng Việt
+ * sắc nét và 12 bảng màu thẻ ghi chú.
+ */
+@Composable
+fun NotesTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    dynamicColor: Boolean = false,
+    defaultFont: NoteFont = NoteFont.BE_VIETNAM_PRO,
+    appStyle: AppStyle = AppStyle.MODERN,
+    paperPattern: PaperPattern = PaperPattern.RULED,
+    accentTheme: AccentTheme = AccentTheme.DEFAULT,
+    content: @Composable () -> Unit,
+) {
+    val context = LocalContext.current
+    val hostActivity = LocalHostActivity.current
+    val dynamicSupported = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val dynamicScheme: ColorScheme? = if (dynamicSupported) {
+        val dynamicContext = hostActivity ?: context.applicationContext ?: context
+        if (darkTheme) dynamicDarkColorScheme(dynamicContext) else dynamicLightColorScheme(dynamicContext)
+    } else {
+        null
+    }
+
+    val colorScheme = resolveNotesColorScheme(
+        darkTheme = darkTheme,
+        appStyle = appStyle,
+        accentTheme = accentTheme,
+        dynamicScheme = dynamicScheme,
+    )
     val bodyFamily = AppFonts.fontFamily(defaultFont)
     val displayFamily = if (appStyle == AppStyle.NOTEBOOK) AppFonts.Lora else AppFonts.PlusJakartaSans
     val typography = buildTypography(base = bodyFamily, display = displayFamily)
@@ -319,6 +524,7 @@ fun NotesTheme(
         LocalDefaultNoteFont provides defaultFont,
         LocalAppStyle provides appStyle,
         LocalPaperPattern provides paperPattern,
+        LocalAccentTheme provides accentTheme,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

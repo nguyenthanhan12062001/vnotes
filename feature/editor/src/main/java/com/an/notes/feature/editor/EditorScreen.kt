@@ -14,7 +14,6 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.toArgb
@@ -22,11 +21,16 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.an.notes.core.common.rich.NoteExportFormatter
 import com.an.notes.core.common.settings.AppStyle
+import com.an.notes.core.common.settings.PaperPattern
 import com.an.notes.core.common.settings.RepeatMode
 import com.an.notes.core.data.media.AttachmentStorage
 import com.an.notes.core.ui.theme.LocalAppStyle
+import com.an.notes.core.ui.theme.LocalIsDarkTheme
 import com.an.notes.core.ui.theme.LocalPaperPattern
+import com.an.notes.core.ui.theme.drawNotebookAlignedLines
+import com.an.notes.core.ui.theme.drawNotebookTitleBaseline
 import com.an.notes.core.ui.theme.notebookPaper
+import com.an.notes.core.ui.theme.notebookSpineAndMargin
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -130,6 +134,7 @@ import com.an.notes.core.data.db.NoteEntity
 import com.an.notes.core.data.security.BiometricGate
 import com.an.notes.core.ui.R as CoreR
 import com.an.notes.core.ui.locale.LocalHostActivity
+import com.an.notes.core.ui.motion.sharedNoteBounds
 import com.an.notes.core.ui.rich.FontPickerList
 import com.an.notes.core.ui.rich.RichDocumentPreview
 import com.an.notes.core.ui.rich.RichStylePalette
@@ -160,6 +165,7 @@ fun EditorScreen(
     vm: EditorViewModel,
     onBack: () -> Unit,
     initialOpenDrawing: Boolean = false,
+    initialStartAudio: Boolean = false,
     onOpenLinkedNote: (Long) -> Unit = {},
     onCreateLinkedNote: (String) -> Unit = {},
     pageFlipSoundEnabled: Boolean = false,
@@ -176,7 +182,7 @@ fun EditorScreen(
     val appStyle = LocalAppStyle.current
     val paperPattern = LocalPaperPattern.current
     val isNotebookMode = appStyle == AppStyle.NOTEBOOK
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = LocalIsDarkTheme.current
     val scope = rememberCoroutineScope()
 
     val revisions by vm.revisionsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
@@ -238,6 +244,7 @@ fun EditorScreen(
         bodyField = TextFieldValue(state.richDoc.text, TextRange(clampedStart, clampedEnd))
     }
 
+    var titleLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
     var bodyLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
     val textMeasurer = rememberTextMeasurer()
 
@@ -368,6 +375,12 @@ fun EditorScreen(
         }
     }
 
+    LaunchedEffect(initialStartAudio) {
+        if (initialStartAudio && !state.contentHidden && !isRecordingAudio) {
+            startAudioRecording()
+        }
+    }
+
     val messageText = state.message?.asString()
     val unlockTitle = stringResource(R.string.editor_unlock_prompt_title)
     val unlockSubtitle = stringResource(R.string.editor_unlock_prompt_subtitle)
@@ -428,14 +441,16 @@ fun EditorScreen(
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
         containerColor = canvasColor,
-        modifier = Modifier.graphicsLayer {
-            if (isNotebookMode && flipAnim.value > 0.001f) {
-                cameraDistance = 18f * density
-                rotationY = -18f * flipAnim.value
-                alpha = (1f - flipAnim.value * 0.16f).coerceIn(0.84f, 1f)
-                translationX = flipAnim.value * 24f
-            }
-        },
+        modifier = Modifier
+            .sharedNoteBounds(state.id)
+            .graphicsLayer {
+                if (isNotebookMode && flipAnim.value > 0.001f) {
+                    cameraDistance = 18f * density
+                    rotationY = -18f * flipAnim.value
+                    alpha = (1f - flipAnim.value * 0.16f).coerceIn(0.84f, 1f)
+                    translationX = flipAnim.value * 24f
+                }
+            },
         topBar = {
             if (!zenMode) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -657,25 +672,23 @@ fun EditorScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
-        ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
+                .padding(padding)
                 .then(
                     if (isNotebookMode) {
-                        Modifier.notebookPaper(
+                        Modifier.notebookSpineAndMargin(
                             pattern = paperPattern,
                             darkTheme = darkTheme,
                             showMarginLine = true,
                             showBindingHoles = true,
-                            lineSpacingDp = 26.dp,
-                            topOffsetDp = 12.dp,
                         )
                     } else {
                         Modifier
                     },
-                )
+                ),
+        ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(
                     start = if (isNotebookMode) 44.dp else 20.dp,
@@ -733,6 +746,7 @@ fun EditorScreen(
                 BasicTextField(
                     value = state.title,
                     onValueChange = vm::setTitle,
+                    onTextLayout = { titleLayoutResult = it },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.headlineMedium.copy(
                         fontFamily = activeFontFamily,
@@ -743,6 +757,17 @@ fun EditorScreen(
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .drawBehind {
+                            if (isNotebookMode && paperPattern != PaperPattern.BLANK) {
+                                val baselineY = titleLayoutResult?.getLineBaseline(0) ?: 24.dp.toPx()
+                                drawNotebookTitleBaseline(
+                                    darkTheme = darkTheme,
+                                    baselineY = baselineY,
+                                    leftExtendPx = 44.dp.toPx(),
+                                    rightExtendPx = 20.dp.toPx(),
+                                )
+                            }
+                        }
                         .testTag("editor_title_input"),
                 )
             }
@@ -822,14 +847,33 @@ fun EditorScreen(
                     fontScale = activeFontScale,
                 )
             } else if (state.preview) {
-                RichDocumentPreview(
-                    document = state.richDoc,
-                    fontFamily = activeFontFamily,
-                    sizeMultiplier = activeFontScale,
-                    palette = stylePalette,
-                    onToggleCheckbox = { pIdx -> vm.togglePreviewCheckbox(pIdx) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 420.dp)
+                        .then(
+                            if (isNotebookMode) {
+                                Modifier.notebookPaper(
+                                    pattern = paperPattern,
+                                    darkTheme = darkTheme,
+                                    showMarginLine = false,
+                                    showBindingHoles = false,
+                                    lineSpacingDp = (26f * activeFontScale).dp,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        ),
+                ) {
+                    RichDocumentPreview(
+                        document = state.richDoc,
+                        fontFamily = activeFontFamily,
+                        sizeMultiplier = activeFontScale,
+                        palette = stylePalette,
+                        onToggleCheckbox = { pIdx -> vm.togglePreviewCheckbox(pIdx) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             } else {
                 // Trình soạn thảo Rich Text trực tiếp (WYSIWYG 1:1 theo từng đoạn văn)
                 val accentColor = MaterialTheme.colorScheme.primary
@@ -850,7 +894,7 @@ fun EditorScreen(
                             style = MaterialTheme.typography.bodyLarge.copy(
                                 fontFamily = activeFontFamily,
                                 fontSize = (16f * activeFontScale).sp,
-                                lineHeight = (25f * activeFontScale).sp,
+                                lineHeight = (26f * activeFontScale).sp,
                             ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.52f),
                         )
@@ -886,8 +930,18 @@ fun EditorScreen(
                         cursorBrush = SolidColor(accentColor),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 320.dp)
+                            .defaultMinSize(minHeight = 520.dp)
                             .drawBehind {
+                                if (isNotebookMode && paperPattern != PaperPattern.BLANK) {
+                                    drawNotebookAlignedLines(
+                                        pattern = paperPattern,
+                                        darkTheme = darkTheme,
+                                        layout = bodyLayoutResult,
+                                        lineStepPx = (26f * activeFontScale).sp.toPx(),
+                                        leftExtendPx = 44.dp.toPx(),
+                                        rightExtendPx = 20.dp.toPx(),
+                                    )
+                                }
                                 val layout = bodyLayoutResult ?: return@drawBehind
                                 drawParagraphDecorators(
                                     doc = state.richDoc,

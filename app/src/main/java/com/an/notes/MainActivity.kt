@@ -6,6 +6,8 @@ import android.os.Bundle
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -58,6 +61,8 @@ import com.an.notes.core.common.settings.ThemeMode
 import com.an.notes.core.data.db.NoteEntity
 import com.an.notes.core.data.security.BiometricGate
 import com.an.notes.core.ui.locale.ProvideAppLocale
+import com.an.notes.core.ui.motion.LocalAnimatedVisibilityScope
+import com.an.notes.core.ui.motion.LocalSharedTransitionScope
 import com.an.notes.core.ui.theme.NotesTheme
 import com.an.notes.di.AppContainer
 import com.an.notes.feature.editor.EditorScreen
@@ -76,6 +81,7 @@ private data class EditorDraftPayload(
     val title: String = "",
     val body: String = "",
     val openDrawing: Boolean = false,
+    val startAudio: Boolean = false,
 )
 
 private data class EditorLaunchTarget(
@@ -85,6 +91,7 @@ private data class EditorLaunchTarget(
     val initialTitle: String = "",
     val initialBody: String = "",
     val openDrawing: Boolean = false,
+    val startAudio: Boolean = false,
     val nonce: Long = 0L,
 )
 
@@ -192,6 +199,7 @@ private object Routes {
     ): String = "editor/$noteId?type=$type&templateId=$templateId&nonce=$nonce"
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun VNotesApp(
     container: AppContainer,
@@ -213,6 +221,8 @@ private fun VNotesApp(
     val paperPattern by container.settings.paperPattern.collectAsStateWithLifecycle()
     val pageFlipSound by container.settings.pageFlipSound.collectAsStateWithLifecycle()
     val appLockEnabled by container.settings.appLockEnabled.collectAsStateWithLifecycle()
+    val bottomDockStyle by container.settings.bottomDockStyle.collectAsStateWithLifecycle()
+    val accentTheme by container.settings.accentTheme.collectAsStateWithLifecycle()
 
     val darkTheme = when (themeMode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
@@ -247,6 +257,7 @@ private fun VNotesApp(
             defaultFont = defaultFont,
             appStyle = appStyle,
             paperPattern = paperPattern,
+            accentTheme = accentTheme,
         ) {
             if (appLockEnabled && !appUnlocked) {
                 AppLockOverlay(onUnlocked = onAppUnlocked)
@@ -267,13 +278,15 @@ private fun VNotesApp(
                         val nonce = if (
                             target.initialTitle.isNotEmpty() ||
                             target.initialBody.isNotEmpty() ||
-                            target.openDrawing
+                            target.openDrawing ||
+                            target.startAudio
                         ) {
                             PendingDraftStore.put(
                                 EditorDraftPayload(
                                     title = target.initialTitle,
                                     body = target.initialBody,
                                     openDrawing = target.openDrawing,
+                                    startAudio = target.startAudio,
                                 ),
                             )
                         } else {
@@ -347,6 +360,8 @@ private fun VNotesApp(
                     }
                 }
 
+                SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+                    CompositionLocalProvider(LocalSharedTransitionScope provides this) {
                 NavHost(
                     navController = navController,
                     startDestination = Routes.NOTES,
@@ -432,6 +447,25 @@ private fun VNotesApp(
                                             ),
                                         )
                                     },
+                                    bottomDockStyle = bottomDockStyle,
+                                    onNewDrawing = {
+                                        openEditorTarget(
+                                            EditorLaunchTarget(
+                                                noteId = 0L,
+                                                openDrawing = true,
+                                                nonce = System.nanoTime(),
+                                            ),
+                                        )
+                                    },
+                                    onNewAudio = {
+                                        openEditorTarget(
+                                            EditorLaunchTarget(
+                                                noteId = 0L,
+                                                startAudio = true,
+                                                nonce = System.nanoTime(),
+                                            ),
+                                        )
+                                    },
                                     onAction = { action, row ->
                                         vm.onAction(action, row)
                                         if (isTablet && tabletTarget?.noteId == row.note.id &&
@@ -497,6 +531,7 @@ private fun VNotesApp(
                                             EditorScreen(
                                                 vm = editorVm,
                                                 initialOpenDrawing = detail.openDrawing,
+                                                initialStartAudio = detail.startAudio,
                                                 pageFlipSoundEnabled = pageFlipSound,
                                                 showBackButton = false,
                                                 onOpenLinkedNote = { targetId ->
@@ -519,7 +554,9 @@ private fun VNotesApp(
                                 }
                             }
                         } else {
-                            notesListContent(modifier = Modifier.fillMaxSize())
+                            CompositionLocalProvider(LocalAnimatedVisibilityScope provides this@composable) {
+                                notesListContent(modifier = Modifier.fillMaxSize())
+                            }
                         }
                     }
 
@@ -572,22 +609,25 @@ private fun VNotesApp(
                             factory = factory,
                         )
 
-                        EditorScreen(
-                            vm = vm,
-                            initialOpenDrawing = draft?.openDrawing == true,
-                            pageFlipSoundEnabled = pageFlipSound,
-                            onOpenLinkedNote = { targetId ->
-                                navController.navigate(Routes.editor(targetId)) { launchSingleTop = true }
-                            },
-                            onCreateLinkedNote = { linkedTitle ->
-                                val newNonce = PendingDraftStore.put(EditorDraftPayload(title = linkedTitle))
-                                navController.navigate(Routes.editor(0L, nonce = newNonce))
-                            },
-                            onBack = {
-                                VNotesWidgetProvider.refreshAll(context)
-                                navController.backToNotes()
-                            },
-                        )
+                        CompositionLocalProvider(LocalAnimatedVisibilityScope provides this@composable) {
+                            EditorScreen(
+                                vm = vm,
+                                initialOpenDrawing = draft?.openDrawing == true,
+                                initialStartAudio = draft?.startAudio == true,
+                                pageFlipSoundEnabled = pageFlipSound,
+                                onOpenLinkedNote = { targetId ->
+                                    navController.navigate(Routes.editor(targetId)) { launchSingleTop = true }
+                                },
+                                onCreateLinkedNote = { linkedTitle ->
+                                    val newNonce = PendingDraftStore.put(EditorDraftPayload(title = linkedTitle))
+                                    navController.navigate(Routes.editor(0L, nonce = newNonce))
+                                },
+                                onBack = {
+                                    VNotesWidgetProvider.refreshAll(context)
+                                    navController.backToNotes()
+                                },
+                            )
+                        }
                     }
 
                     composable(Routes.SETTINGS) {
@@ -609,6 +649,8 @@ private fun VNotesApp(
 
                     composable(Routes.ABOUT) {
                         AboutScreen(onBack = { navController.backToNotes() })
+                    }
+                }
                     }
                 }
             }

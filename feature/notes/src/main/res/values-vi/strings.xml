@@ -3,6 +3,11 @@
     <string name="notes_new">Ghi chú mới</string>
     <string name="notes_new_checklist">Tạo danh sách việc làm</string>
     <string name="notes_new_formatted">Tạo ghi chú định dạng</string>
+    <string name="notes_dial_text">Ghi chú chữ</string>
+    <string name="notes_dial_checklist">Danh sách việc</string>
+    <string name="notes_dial_drawing">Vẽ tay</string>
+    <string name="notes_dial_audio">Ghi âm</string>
+    <string name="notes_cd_close_fab">Đóng menu tạo mới</string>
 
     <string name="notes_search_hint">Tìm kiếm ghi chú</string>
     <string name="notes_search_clear">Xoá tìm kiếm</string>

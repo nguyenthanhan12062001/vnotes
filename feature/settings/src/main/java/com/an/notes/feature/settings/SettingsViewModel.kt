@@ -10,8 +10,10 @@ import androidx.lifecycle.viewModelScope
 import com.an.notes.core.common.crypto.PasswordCrypto
 import com.an.notes.core.common.model.AppJson
 import com.an.notes.core.common.model.ExportPayload
+import com.an.notes.core.common.settings.AccentTheme
 import com.an.notes.core.common.settings.AppLanguage
 import com.an.notes.core.common.settings.AppStyle
+import com.an.notes.core.common.settings.BottomDockStyle
 import com.an.notes.core.common.settings.NoteFont
 import com.an.notes.core.common.settings.PaperPattern
 import com.an.notes.core.common.settings.ThemeMode
@@ -45,6 +47,8 @@ class SettingsViewModel(
     val paperPattern: StateFlow<PaperPattern> = settingsStore.paperPattern
     val appLockEnabled: StateFlow<Boolean> = settingsStore.appLockEnabled
     val pageFlipSound: StateFlow<Boolean> = settingsStore.pageFlipSound
+    val bottomDockStyle: StateFlow<BottomDockStyle> = settingsStore.bottomDockStyle
+    val accentTheme: StateFlow<AccentTheme> = settingsStore.accentTheme
 
     fun setThemeMode(mode: ThemeMode) = settingsStore.setThemeMode(mode)
 
@@ -61,6 +65,15 @@ class SettingsViewModel(
     fun setAppLockEnabled(enabled: Boolean) = settingsStore.setAppLockEnabled(enabled)
 
     fun setPageFlipSound(enabled: Boolean) = settingsStore.setPageFlipSound(enabled)
+
+    fun setBottomDockStyle(style: BottomDockStyle) = settingsStore.setBottomDockStyle(style)
+
+    fun setAccentTheme(accent: AccentTheme) {
+        if (accent != AccentTheme.DEFAULT) {
+            settingsStore.setDynamicColor(false)
+        }
+        settingsStore.setAccentTheme(accent)
+    }
 
     fun clearMessage() {
         message = null

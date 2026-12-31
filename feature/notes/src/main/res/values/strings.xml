@@ -3,6 +3,11 @@
     <string name="notes_new">New note</string>
     <string name="notes_new_checklist">New checklist</string>
     <string name="notes_new_formatted">New rich text note</string>
+    <string name="notes_dial_text">Text note</string>
+    <string name="notes_dial_checklist">Checklist</string>
+    <string name="notes_dial_drawing">Drawing</string>
+    <string name="notes_dial_audio">Voice note</string>
+    <string name="notes_cd_close_fab">Close create menu</string>
 
     <string name="notes_search_hint">Search your notes</string>
     <string name="notes_search_clear">Clear search</string>

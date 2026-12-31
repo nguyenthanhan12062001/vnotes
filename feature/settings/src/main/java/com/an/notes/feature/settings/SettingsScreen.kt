@@ -63,12 +63,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.border
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.ViewAgenda
 import android.widget.Toast
 import com.an.notes.core.common.settings.AppLanguage
 import com.an.notes.core.common.settings.AppStyle
+import com.an.notes.core.common.settings.BottomDockStyle
 import com.an.notes.core.common.settings.PaperPattern
 import com.an.notes.core.common.settings.ThemeMode
 import com.an.notes.core.data.security.BiometricGate
@@ -76,6 +77,7 @@ import com.an.notes.core.ui.R as CoreR
 import com.an.notes.core.ui.rich.FontPickerList
 import com.an.notes.core.ui.text.asString
 import com.an.notes.core.ui.theme.AppFonts
+import com.an.notes.core.ui.theme.LocalIsDarkTheme
 import com.an.notes.core.ui.theme.PaperPatternPreview
 
 /**
@@ -98,7 +100,9 @@ fun SettingsScreen(
     val paperPattern by vm.paperPattern.collectAsStateWithLifecycle()
     val appLockEnabled by vm.appLockEnabled.collectAsStateWithLifecycle()
     val pageFlipSound by vm.pageFlipSound.collectAsStateWithLifecycle()
-    val isDark = isSystemInDarkTheme()
+    val bottomDockStyle by vm.bottomDockStyle.collectAsStateWithLifecycle()
+    val accentTheme by vm.accentTheme.collectAsStateWithLifecycle()
+    val isDark = LocalIsDarkTheme.current
     val snackbarHostState = remember { SnackbarHostState() }
 
     var pendingPhrase by remember { mutableStateOf<String?>(null) }
@@ -210,6 +214,7 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.height(6.dp))
                 val supportsDynamicColor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                val dynamicActive = dynamicColor && supportsDynamicColor
                 SwitchRow(
                     title = stringResource(R.string.settings_dynamic_color),
                     description = stringResource(
@@ -219,9 +224,24 @@ fun SettingsScreen(
                             R.string.settings_dynamic_color_unsupported
                         },
                     ),
-                    checked = dynamicColor && supportsDynamicColor,
+                    checked = dynamicActive,
                     enabled = supportsDynamicColor,
                     onCheckedChange = vm::setDynamicColor,
+                )
+                Spacer(Modifier.height(10.dp))
+                AccentThemeSelector(
+                    selected = accentTheme,
+                    dynamicColorActive = dynamicActive,
+                    darkTheme = isDark,
+                    onSelect = vm::setAccentTheme,
+                )
+                Spacer(Modifier.height(12.dp))
+                ThemeLivePreviewCard(
+                    darkTheme = isDark,
+                    appStyle = appStyle,
+                    paperPattern = paperPattern,
+                    bottomDockStyle = bottomDockStyle,
+                    defaultFont = defaultFont,
                 )
             }
 
@@ -296,6 +316,36 @@ fun SettingsScreen(
                         onCheckedChange = vm::setPageFlipSound,
                     )
                 }
+            }
+
+            // ---------- Thanh công cụ dưới đáy (Mặc định vs Nổi viên thuốc + Speed Dial) ----------
+            SettingsCard {
+                SectionTitle(
+                    icon = Icons.Default.ViewAgenda,
+                    text = stringResource(R.string.settings_section_bottom_dock),
+                )
+                ChoiceRow(
+                    label = stringResource(R.string.settings_dock_classic),
+                    selected = bottomDockStyle == BottomDockStyle.CLASSIC,
+                    onSelect = { vm.setBottomDockStyle(BottomDockStyle.CLASSIC) },
+                )
+                Text(
+                    text = stringResource(R.string.settings_dock_classic_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 36.dp, bottom = 8.dp),
+                )
+                ChoiceRow(
+                    label = stringResource(R.string.settings_dock_floating),
+                    selected = bottomDockStyle == BottomDockStyle.FLOATING_DOCK,
+                    onSelect = { vm.setBottomDockStyle(BottomDockStyle.FLOATING_DOCK) },
+                )
+                Text(
+                    text = stringResource(R.string.settings_dock_floating_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 36.dp),
+                )
             }
 
             // ---------- Khoá ứng dụng ----------

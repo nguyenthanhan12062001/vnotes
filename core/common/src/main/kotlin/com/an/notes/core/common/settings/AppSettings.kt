@@ -40,6 +40,32 @@ enum class NotebookCoverStyle {
     }
 }
 
+/** Kiểu thanh công cụ đáy & nút tạo nhanh ở màn hình chính. */
+enum class BottomDockStyle {
+    CLASSIC,
+    FLOATING_DOCK;
+
+    companion object {
+        fun fromName(raw: String?): BottomDockStyle =
+            entries.firstOrNull { it.name == raw } ?: CLASSIC
+    }
+}
+
+/** Bộ màu nhấn chủ đạo chọn sẵn cho ứng dụng. */
+enum class AccentTheme {
+    DEFAULT,
+    OCEAN,
+    FOREST,
+    CHERRY,
+    AMBER,
+    LAVENDER;
+
+    companion object {
+        fun fromName(raw: String?): AccentTheme =
+            entries.firstOrNull { it.name == raw } ?: DEFAULT
+    }
+}
+
 /** Chu kỳ lặp lại nhắc hẹn ghi chú. */
 enum class RepeatMode {
     NONE, DAILY, WEEKLY, MONTHLY;

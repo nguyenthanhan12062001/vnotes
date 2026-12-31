@@ -1,9 +1,16 @@
 package com.an.notes.feature.notes
 
+import android.graphics.BitmapFactory
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,12 +38,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -47,7 +61,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Check
@@ -56,19 +69,22 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.TableChart
 import com.an.notes.core.common.model.AppJson
 import com.an.notes.core.common.model.AttachmentType
+import com.an.notes.core.common.rich.NoteLinksHelper
 import com.an.notes.core.common.rich.RichBlockType
 import com.an.notes.core.common.rich.RichDocument
 import com.an.notes.core.common.rich.RichDocumentCodec
+import com.an.notes.core.common.rich.WebLinksHelper
 import com.an.notes.core.common.settings.AppStyle
 import com.an.notes.core.common.settings.NoteFont
 import com.an.notes.core.data.db.NoteWithTags
 import com.an.notes.core.ui.R as CoreR
+import com.an.notes.core.ui.motion.sharedNoteBounds
 import com.an.notes.core.ui.theme.AppFonts
 import com.an.notes.core.ui.theme.LocalAppStyle
-import com.an.notes.core.common.rich.NoteLinksHelper
-import com.an.notes.core.common.rich.WebLinksHelper
 import com.an.notes.core.ui.theme.LocalDefaultNoteFont
+import com.an.notes.core.ui.theme.LocalIsDarkTheme
 import com.an.notes.core.ui.theme.LocalPaperPattern
+import com.an.notes.core.ui.theme.NotebookPinBadge
 import com.an.notes.core.ui.theme.NotebookRibbonTab
 import com.an.notes.core.ui.theme.WashiTapeStrip
 import com.an.notes.core.ui.theme.bookmarkRibbonColor
@@ -77,6 +93,9 @@ import com.an.notes.core.ui.theme.noteContainerColor
 import com.an.notes.core.ui.theme.notebookPaper
 import com.an.notes.core.ui.theme.richHighlightColor
 import com.an.notes.core.ui.theme.richTextColor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -102,7 +121,7 @@ fun NoteCard(
     val appStyle = LocalAppStyle.current
     val paperPattern = LocalPaperPattern.current
     val isNotebookMode = appStyle == AppStyle.NOTEBOOK
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = LocalIsDarkTheme.current
     val noteFont = remember(note.fontKey, defaultFont) {
         NoteFont.fromName(note.fontKey) ?: defaultFont
     }
@@ -115,15 +134,36 @@ fun NoteCard(
     val attachments = remember(note.attachmentsJson, note.locked) {
         if (note.locked) emptyList() else AppJson.decodeAttachments(note.attachmentsJson)
     }
+    val visualAttachments = remember(attachments) {
+        attachments.filter { it.type == AttachmentType.IMAGE || it.type == AttachmentType.DRAWING }
+    }
+    val coverMedia = visualAttachments.firstOrNull()
     val tables = remember(note.tablesJson, note.locked) {
         if (note.locked) emptyList() else AppJson.decodeTables(note.tablesJson)
     }
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.97f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "note_card_press",
+    )
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .sharedNoteBounds(note.id)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .clip(RoundedCornerShape(corner))
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.foundation.LocalIndication.current,
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
             .semantics(mergeDescendants = true) {},
         shape = RoundedCornerShape(corner),
         color = containerColor,
@@ -147,7 +187,7 @@ fun NoteCard(
                     },
                 ),
         ) {
-            if (note.bookmarkColor > 0 || (isNotebookMode && note.pinned)) {
+            if (note.bookmarkColor > 0) {
                 NotebookRibbonTab(
                     color = bookmarkRibbonColor(note.bookmarkColor, MaterialTheme.colorScheme.primary),
                     modifier = Modifier
@@ -155,35 +195,28 @@ fun NoteCard(
                         .padding(end = 12.dp),
                 )
             }
-            if (note.washiTape > 0) {
-                WashiTapeStrip(
-                    styleIndex = note.washiTape,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 0.dp),
-                )
-            }
-            if (isSelected) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(6.dp)
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Default.Check,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(13.dp),
-                    )
-                }
-            }
             val matchBg = MaterialTheme.colorScheme.secondaryContainer
             val matchFg = MaterialTheme.colorScheme.onSecondaryContainer
-            Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = if (note.washiTape > 0) 20.dp else 14.dp, bottom = 14.dp)) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (coverMedia != null) {
+                    NoteCardMediaHeader(
+                        path = coverMedia.path,
+                        extraVisualCount = (visualAttachments.size - 1).coerceAtLeast(0),
+                        isNotebookMode = isNotebookMode,
+                    )
+                }
+                Column(
+                    modifier = Modifier.padding(
+                        start = 14.dp,
+                        end = 14.dp,
+                        top = when {
+                            coverMedia != null -> 10.dp
+                            note.washiTape > 0 -> 20.dp
+                            else -> 14.dp
+                        },
+                        bottom = 14.dp,
+                    ),
+                ) {
             // Header: tiêu đề + icon trạng thái nhỏ gọn
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -236,12 +269,16 @@ fun NoteCard(
                             )
                         }
                         if (note.pinned) {
-                            Icon(
-                                Icons.Default.PushPin,
-                                contentDescription = stringResource(R.string.notes_cd_pinned),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(15.dp),
-                            )
+                            if (isNotebookMode) {
+                                NotebookPinBadge(accentColor = MaterialTheme.colorScheme.primary)
+                            } else {
+                                Icon(
+                                    Icons.Default.PushPin,
+                                    contentDescription = stringResource(R.string.notes_cd_pinned),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -380,10 +417,98 @@ fun NoteCard(
                     }
                 }
             }
-        }
+                }
+            }
+            if (note.washiTape > 0) {
+                WashiTapeStrip(
+                    styleIndex = note.washiTape,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 0.dp),
+                )
+            }
+            if (isSelected) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Default.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
+            }
         }
     }
 }
+
+@Composable
+private fun NoteCardMediaHeader(
+    path: String,
+    extraVisualCount: Int,
+    isNotebookMode: Boolean,
+) {
+    val bitmap by produceState<ImageBitmap?>(initialValue = null, path) {
+        value = withContext(Dispatchers.IO) {
+            decodeThumbnailBitmap(path, targetMaxDim = 520)
+        }
+    }
+    val img = bitmap ?: return
+    val framePadding = if (isNotebookMode) 8.dp else 0.dp
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = framePadding, end = framePadding, top = framePadding)
+            .clip(if (isNotebookMode) RoundedCornerShape(8.dp) else RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)),
+    ) {
+        Image(
+            bitmap = img,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 104.dp, max = 148.dp),
+        )
+        if (extraVisualCount > 0) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(8.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.72f),
+            ) {
+                Text(
+                    text = "+$extraVisualCount",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
+        }
+    }
+}
+
+private fun decodeThumbnailBitmap(path: String, targetMaxDim: Int): ImageBitmap? = runCatching {
+    val file = File(path)
+    if (!file.exists() || !file.isFile) return@runCatching null
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.absolutePath, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+    var sample = 1
+    val largest = maxOf(bounds.outWidth, bounds.outHeight)
+    while (largest / sample > targetMaxDim * 2) {
+        sample *= 2
+    }
+    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+    BitmapFactory.decodeFile(file.absolutePath, opts)?.asImageBitmap()
+}.getOrNull()
 
 @Composable
 private fun LockedPreviewBanner() {
