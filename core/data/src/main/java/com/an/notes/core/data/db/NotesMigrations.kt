@@ -2,6 +2,7 @@ package com.an.notes.core.data.db
 
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.an.notes.core.common.model.NoteSummaryExtractor
 import com.an.notes.core.common.text.SearchKey
 
 /**
@@ -79,6 +80,46 @@ object NotesMigrations {
         }
     }
 
+    /** v5 -> v6: cột tóm tắt tính sẵn (0 JSON parse khi cuộn) + chỉ mục tìm kiếm toàn văn FTS4. */
+    val MIGRATION_5_6 = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE notes ADD COLUMN previewText TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE notes ADD COLUMN firstAttachmentPath TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE notes ADD COLUMN attachmentCount INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE notes ADD COLUMN audioCount INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE notes ADD COLUMN tableCount INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE notes ADD COLUMN checklistDone INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE notes ADD COLUMN checklistTotal INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE notes ADD COLUMN wordCount INTEGER NOT NULL DEFAULT 0")
+
+            backfillSummaryColumns(db)
+
+            db.execSQL(
+                "CREATE VIRTUAL TABLE IF NOT EXISTS `notes_fts` USING FTS4(" +
+                    "`title` TEXT NOT NULL, `searchKey` TEXT NOT NULL, `notebook` TEXT NOT NULL, content=`notes`)",
+            )
+            db.execSQL(
+                "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_notes_fts_BEFORE_UPDATE BEFORE UPDATE ON `notes` " +
+                    "BEGIN DELETE FROM `notes_fts` WHERE `docid`=OLD.`rowid`; END",
+            )
+            db.execSQL(
+                "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_notes_fts_BEFORE_DELETE BEFORE DELETE ON `notes` " +
+                    "BEGIN DELETE FROM `notes_fts` WHERE `docid`=OLD.`rowid`; END",
+            )
+            db.execSQL(
+                "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_notes_fts_AFTER_UPDATE AFTER UPDATE ON `notes` " +
+                    "BEGIN INSERT INTO `notes_fts`(`docid`, `title`, `searchKey`, `notebook`) " +
+                    "VALUES (NEW.`rowid`, NEW.`title`, NEW.`searchKey`, NEW.`notebook`); END",
+            )
+            db.execSQL(
+                "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_notes_fts_AFTER_INSERT AFTER INSERT ON `notes` " +
+                    "BEGIN INSERT INTO `notes_fts`(`docid`, `title`, `searchKey`, `notebook`) " +
+                    "VALUES (NEW.`rowid`, NEW.`title`, NEW.`searchKey`, NEW.`notebook`); END",
+            )
+            db.execSQL("INSERT INTO `notes_fts`(`notes_fts`) VALUES('rebuild')")
+        }
+    }
+
     private fun backfillSearchKeys(db: SupportSQLiteDatabase) {
         val updates = ArrayList<Pair<Long, String>>()
         db.query("SELECT id, title, body, locked FROM notes").use { cursor ->
@@ -92,6 +133,49 @@ object NotesMigrations {
         }
         for ((id, key) in updates) {
             db.execSQL("UPDATE notes SET searchKey = ? WHERE id = ?", arrayOf<Any?>(key, id))
+        }
+    }
+
+    private fun backfillSummaryColumns(db: SupportSQLiteDatabase) {
+        val updates = ArrayList<Pair<Long, com.an.notes.core.common.model.NoteSummary>>()
+        db.query("SELECT id, title, body, type, checklist, attachmentsJson, tablesJson, locked FROM notes").use { cursor ->
+            while (cursor.moveToNext()) {
+                val id = cursor.getLong(0)
+                val title = cursor.getString(1) ?: ""
+                val body = cursor.getString(2) ?: ""
+                val type = cursor.getString(3) ?: NoteEntity.TYPE_TEXT
+                val checklist = cursor.getString(4) ?: "[]"
+                val attachments = cursor.getString(5) ?: "[]"
+                val tables = cursor.getString(6) ?: "[]"
+                val locked = cursor.getInt(7) != 0
+                val summary = NoteSummaryExtractor.extract(
+                    title = title,
+                    body = body,
+                    isChecklist = type == NoteEntity.TYPE_CHECKLIST,
+                    checklistJson = checklist,
+                    attachmentsJson = attachments,
+                    tablesJson = tables,
+                    locked = locked,
+                )
+                updates += id to summary
+            }
+        }
+        for ((id, s) in updates) {
+            db.execSQL(
+                "UPDATE notes SET previewText = ?, firstAttachmentPath = ?, attachmentCount = ?, " +
+                    "audioCount = ?, tableCount = ?, checklistDone = ?, checklistTotal = ?, wordCount = ? WHERE id = ?",
+                arrayOf<Any?>(
+                    s.previewText,
+                    s.firstAttachmentPath,
+                    s.attachmentCount,
+                    s.audioCount,
+                    s.tableCount,
+                    s.checklistDone,
+                    s.checklistTotal,
+                    s.wordCount,
+                    id,
+                ),
+            )
         }
     }
 }

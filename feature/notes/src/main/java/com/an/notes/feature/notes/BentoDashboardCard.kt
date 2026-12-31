@@ -97,7 +97,7 @@ fun BentoDashboardCard(
                     Spacer(Modifier.height(5.dp))
                     Text(
                         text = continueNote?.note?.title?.takeIf { it.isNotBlank() }
-                            ?: continueNote?.note?.body?.lineSequence()?.firstOrNull()?.take(40)
+                            ?: continueNote?.note?.previewText?.takeIf { it.isNotBlank() }?.take(40)
                             ?: stringResource(R.string.notes_graph_untitled),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,

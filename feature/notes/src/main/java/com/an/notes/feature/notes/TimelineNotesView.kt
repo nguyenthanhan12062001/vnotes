@@ -42,6 +42,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.an.notes.core.common.rich.RichDocumentCodec
 import com.an.notes.core.data.db.NoteWithTags
 import com.an.notes.core.ui.theme.LocalCardCornerStyle
 import com.an.notes.core.ui.theme.cardCornerRadius
@@ -262,10 +263,16 @@ fun TimelineNotesView(
                                         )
                                     }
                                 }
-                                if (!row.note.locked && row.note.body.isNotBlank()) {
+                                val preview = when {
+                                    row.note.locked -> ""
+                                    row.note.previewText.isNotBlank() -> row.note.previewText
+                                    row.note.body.isBlank() || RichDocumentCodec.isEncoded(row.note.body) -> ""
+                                    else -> row.note.body
+                                }
+                                if (preview.isNotBlank()) {
                                     Spacer(Modifier.height(4.dp))
                                     Text(
-                                        text = row.note.body,
+                                        text = preview,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 2,

@@ -13,8 +13,9 @@ import androidx.room.RoomDatabase
         NoteRevisionEntity::class,
         NoteTemplateEntity::class,
         NotebookEntity::class,
+        NoteSearchFtsEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class NotesDatabase : RoomDatabase() {
@@ -46,6 +47,7 @@ abstract class NotesDatabase : RoomDatabase() {
                     NotesMigrations.MIGRATION_2_3,
                     NotesMigrations.MIGRATION_3_4,
                     NotesMigrations.MIGRATION_4_5,
+                    NotesMigrations.MIGRATION_5_6,
                 )
                 .build()
     }

@@ -1,0 +1,13 @@
+# ART Baseline Profile startup & hot-path rules for VNotes (release builds)
+# App startup, DI, Room DB, and main notes list hot paths.
+HSPLcom/an/notes/NotesApp;->**(**)**
+HSPLcom/an/notes/MainActivity;->**(**)**
+HSPLcom/an/notes/di/AppContainer;->**(**)**
+HSPLcom/an/notes/feature/notes/NotesViewModel;->**(**)**
+HSPLcom/an/notes/feature/notes/NotesScreenKt;->**(**)**
+HSPLcom/an/notes/feature/notes/NoteCardKt;->**(**)**
+HSPLcom/an/notes/core/data/db/NotesDatabase;->**(**)**
+HSPLcom/an/notes/core/data/repository/NotesRepository;->**(**)**
+HSPLcom/an/notes/core/common/cache/NoteParseCache;->**(**)**
+HSPLcom/an/notes/core/common/model/NoteSummaryExtractor;->**(**)**
+HSPLcom/an/notes/core/ui/media/BitmapMemoryCache;->**(**)**

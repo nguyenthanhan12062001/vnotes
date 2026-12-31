@@ -107,4 +107,61 @@ class NotesMigrationRobolectricTest {
             assertEquals(1, cursor.getInt(2))
         }
     }
+
+    @Test
+    fun migrate_1_to_6_backfillsSummaryColumnsAndRebuildsFtsIndex() {
+        insertV1Note("Kế hoạch học tập", "Học Kotlin và Jetpack Compose mỗi ngày", locked = 0)
+        insertV1Note("Nhật ký khoá", "v1:ivdata:topsecretciphertext", locked = 1)
+        db.execSQL(
+            """
+            INSERT INTO notes (title, body, type, checklist, color, pinned, favorite, archived, trashed, trashedAt, locked, reminderAt, createdAt, updatedAt)
+            VALUES (?, ?, 'checklist', ?, 0, 0, 0, 0, 0, NULL, 0, NULL, 1000, 1000)
+            """.trimIndent(),
+            arrayOf<Any>(
+                "Việc cần làm",
+                "",
+                """[{"id":"1","text":"Mua sữa","done":true},{"id":"2","text":"Đọc sách","done":false}]""",
+            ),
+        )
+
+        NotesMigrations.MIGRATION_1_2.migrate(db)
+        NotesMigrations.MIGRATION_2_3.migrate(db)
+        NotesMigrations.MIGRATION_3_4.migrate(db)
+        NotesMigrations.MIGRATION_4_5.migrate(db)
+        NotesMigrations.MIGRATION_5_6.migrate(db)
+
+        db.query(
+            "SELECT title, previewText, checklistDone, checklistTotal, wordCount, locked FROM notes ORDER BY id ASC",
+        ).use { cursor ->
+            assertEquals(3, cursor.count)
+
+            cursor.moveToFirst()
+            assertEquals("Kế hoạch học tập", cursor.getString(0))
+            assertEquals("Học Kotlin và Jetpack Compose mỗi ngày", cursor.getString(1))
+            assertEquals(0, cursor.getInt(2))
+            assertEquals(0, cursor.getInt(3))
+            assertEquals(11, cursor.getInt(4))
+
+            cursor.moveToNext()
+            assertEquals("Nhật ký khoá", cursor.getString(0))
+            assertEquals("", cursor.getString(1))
+            assertFalse(cursor.getString(1).contains("ciphertext"))
+            assertEquals(3, cursor.getInt(4))
+
+            cursor.moveToNext()
+            assertEquals("Việc cần làm", cursor.getString(0))
+            assertEquals("Mua sữa • Đọc sách", cursor.getString(1))
+            assertEquals(1, cursor.getInt(2))
+            assertEquals(2, cursor.getInt(3))
+        }
+
+        // Kiểm tra FTS4 đã được rebuild và tìm thấy ghi chú tiếng Việt không dấu.
+        db.query("SELECT docid FROM notes_fts WHERE notes_fts MATCH 'kotlin*'").use { cursor ->
+            assertEquals(1, cursor.count)
+        }
+        // Ciphertext tuyệt đối không lọt vào chỉ mục FTS4.
+        db.query("SELECT docid FROM notes_fts WHERE notes_fts MATCH 'topsecret*'").use { cursor ->
+            assertEquals(0, cursor.count)
+        }
+    }
 }

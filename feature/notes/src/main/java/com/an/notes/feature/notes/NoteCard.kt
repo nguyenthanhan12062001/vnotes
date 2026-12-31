@@ -1,6 +1,5 @@
 package com.an.notes.feature.notes
 
-import android.graphics.BitmapFactory
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -47,7 +46,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -67,17 +65,16 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.TableChart
-import com.an.notes.core.common.model.AppJson
-import com.an.notes.core.common.model.AttachmentType
+import com.an.notes.core.common.cache.NoteParseCache
 import com.an.notes.core.common.rich.NoteLinksHelper
 import com.an.notes.core.common.rich.RichBlockType
 import com.an.notes.core.common.rich.RichDocument
-import com.an.notes.core.common.rich.RichDocumentCodec
 import com.an.notes.core.common.rich.WebLinksHelper
 import com.an.notes.core.common.settings.AppStyle
 import com.an.notes.core.common.settings.NoteFont
 import com.an.notes.core.data.db.NoteWithTags
 import com.an.notes.core.ui.R as CoreR
+import com.an.notes.core.ui.media.BitmapMemoryCache
 import com.an.notes.core.ui.motion.sharedNoteBounds
 import com.an.notes.core.ui.theme.AppFonts
 import com.an.notes.core.ui.theme.LocalAppStyle
@@ -95,7 +92,6 @@ import com.an.notes.core.ui.theme.richHighlightColor
 import com.an.notes.core.ui.theme.richTextColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -134,16 +130,10 @@ fun NoteCard(
     val borderColor = if (isSelected) MaterialTheme.colorScheme.primary else noteBorderColor(note.color)
     val corner = if (isNotebookMode) 10.dp else com.an.notes.core.ui.theme.cardCornerRadius(cardCornerStyle)
     val innerPad = com.an.notes.core.ui.theme.cardContentPadding(cardDensity)
-    val attachments = remember(note.attachmentsJson, note.locked) {
-        if (note.locked) emptyList() else AppJson.decodeAttachments(note.attachmentsJson)
-    }
-    val visualAttachments = remember(attachments) {
-        attachments.filter { it.type == AttachmentType.IMAGE || it.type == AttachmentType.DRAWING }
-    }
-    val coverMedia = visualAttachments.firstOrNull()
-    val tables = remember(note.tablesJson, note.locked) {
-        if (note.locked) emptyList() else AppJson.decodeTables(note.tablesJson)
-    }
+    val coverPath = if (note.locked) "" else note.firstAttachmentPath
+    val nonAudioCount = if (note.locked) 0 else note.attachmentCount
+    val audioCount = if (note.locked) 0 else note.audioCount
+    val tableCount = if (note.locked) 0 else note.tableCount
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
@@ -201,10 +191,10 @@ fun NoteCard(
             val matchBg = MaterialTheme.colorScheme.secondaryContainer
             val matchFg = MaterialTheme.colorScheme.onSecondaryContainer
             Column(modifier = Modifier.fillMaxWidth()) {
-                if (coverMedia != null) {
+                if (coverPath.isNotEmpty()) {
                     NoteCardMediaHeader(
-                        path = coverMedia.path,
-                        extraVisualCount = (visualAttachments.size - 1).coerceAtLeast(0),
+                        path = coverPath,
+                        extraVisualCount = (nonAudioCount - 1).coerceAtLeast(0),
                         isNotebookMode = isNotebookMode,
                     )
                 }
@@ -213,7 +203,7 @@ fun NoteCard(
                         start = innerPad,
                         end = innerPad,
                         top = when {
-                            coverMedia != null -> (innerPad - 4.dp).coerceAtLeast(6.dp)
+                            coverPath.isNotEmpty() -> (innerPad - 4.dp).coerceAtLeast(6.dp)
                             note.washiTape > 0 -> innerPad + 6.dp
                             else -> innerPad
                         },
@@ -293,11 +283,15 @@ fun NoteCard(
             when {
                 note.locked -> LockedPreviewBanner()
                 note.isChecklist -> ChecklistPreview(
+                    noteId = note.id,
+                    updatedAt = note.updatedAt,
                     checklistJson = note.checklist,
                     fontFamily = fontFamily,
                     fontScale = fontScale,
                 )
                 note.body.isNotBlank() -> RichBodyPreview(
+                    noteId = note.id,
+                    updatedAt = note.updatedAt,
                     rawBody = note.body,
                     fontFamily = fontFamily,
                     fontScale = fontScale,
@@ -308,7 +302,7 @@ fun NoteCard(
             val hasReminder = note.reminderAt != null
             val hasTags = row.tags.isNotEmpty()
             val hasNotebook = note.notebook.isNotBlank()
-            val hasMedia = attachments.isNotEmpty() || tables.isNotEmpty()
+            val hasMedia = nonAudioCount > 0 || audioCount > 0 || tableCount > 0
             val showFontTag = note.fontKey.isNotBlank() && noteFont != defaultFont
 
             if (hasReminder || hasTags || hasNotebook || hasMedia || showFontTag) {
@@ -332,10 +326,9 @@ fun NoteCard(
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                     }
-                    if (attachments.any { it.type != AttachmentType.AUDIO }) {
-                        val visualCount = attachments.count { it.type != AttachmentType.AUDIO }
+                    if (nonAudioCount > 0) {
                         PillBadge(
-                            text = "$visualCount",
+                            text = "$nonAudioCount",
                             icon = {
                                 Icon(
                                     Icons.Default.AttachFile,
@@ -348,8 +341,7 @@ fun NoteCard(
                             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (attachments.any { it.type == AttachmentType.AUDIO }) {
-                        val audioCount = attachments.count { it.type == AttachmentType.AUDIO }
+                    if (audioCount > 0) {
                         PillBadge(
                             text = "$audioCount",
                             icon = {
@@ -364,9 +356,9 @@ fun NoteCard(
                             contentColor = MaterialTheme.colorScheme.primary,
                         )
                     }
-                    if (tables.isNotEmpty()) {
+                    if (tableCount > 0) {
                         PillBadge(
-                            text = "${tables.size}",
+                            text = "$tableCount",
                             icon = {
                                 Icon(
                                     Icons.Default.TableChart,
@@ -460,7 +452,7 @@ private fun NoteCardMediaHeader(
 ) {
     val bitmap by produceState<ImageBitmap?>(initialValue = null, path) {
         value = withContext(Dispatchers.IO) {
-            decodeThumbnailBitmap(path, targetMaxDim = 520)
+            BitmapMemoryCache.getOrDecode(path, targetMaxDim = 520)
         }
     }
     val img = bitmap ?: return
@@ -498,20 +490,6 @@ private fun NoteCardMediaHeader(
     }
 }
 
-private fun decodeThumbnailBitmap(path: String, targetMaxDim: Int): ImageBitmap? = runCatching {
-    val file = File(path)
-    if (!file.exists() || !file.isFile) return@runCatching null
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeFile(file.absolutePath, bounds)
-    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
-    var sample = 1
-    val largest = maxOf(bounds.outWidth, bounds.outHeight)
-    while (largest / sample > targetMaxDim * 2) {
-        sample *= 2
-    }
-    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-    BitmapFactory.decodeFile(file.absolutePath, opts)?.asImageBitmap()
-}.getOrNull()
 
 @Composable
 private fun LockedPreviewBanner() {
@@ -544,11 +522,15 @@ private fun LockedPreviewBanner() {
 
 @Composable
 private fun ChecklistPreview(
+    noteId: Long,
+    updatedAt: Long,
     checklistJson: String,
     fontFamily: androidx.compose.ui.text.font.FontFamily,
     fontScale: Float,
 ) {
-    val items = remember(checklistJson) { AppJson.decodeChecklist(checklistJson) }
+    val items = remember(noteId, updatedAt, checklistJson) {
+        NoteParseCache.checklist(noteId, updatedAt, checklistJson)
+    }
     if (items.isEmpty()) return
     val done = items.count { it.done }
     val total = items.size
@@ -638,12 +620,16 @@ private fun ChecklistPreview(
 
 @Composable
 private fun RichBodyPreview(
+    noteId: Long,
+    updatedAt: Long,
     rawBody: String,
     fontFamily: androidx.compose.ui.text.font.FontFamily,
     fontScale: Float,
     searchQuery: String = "",
 ) {
-    val doc = remember(rawBody) { RichDocumentCodec.decode(rawBody) }
+    val doc = remember(noteId, updatedAt, rawBody) {
+        NoteParseCache.richDocument(noteId, updatedAt, rawBody)
+    }
     val textColors = List(RichDocument.TEXT_COLOR_COUNT) { idx -> richTextColor(idx) }
     val highlightColors = List(RichDocument.HIGHLIGHT_COLOR_COUNT) { idx -> richHighlightColor(idx) }
     val quoteColor = MaterialTheme.colorScheme.onSurfaceVariant

@@ -429,6 +429,7 @@ private fun VNotesApp(
                         }
                         val vm: NotesViewModel = viewModel(factory = factory)
                         val state by vm.state.collectAsStateWithLifecycle()
+                        val searchQuery by vm.searchQuery.collectAsStateWithLifecycle()
                         val allNotes by vm.allNotes.collectAsStateWithLifecycle()
                         val dashboardSummary by vm.dashboardSummary.collectAsStateWithLifecycle()
                         val tags by vm.tags.collectAsStateWithLifecycle()
@@ -445,6 +446,7 @@ private fun VNotesApp(
                             Box(modifier = modifier) {
                                 NotesScreen(
                                     state = state,
+                                    searchQuery = searchQuery,
                                     graphNotes = allNotes,
                                     dashboardSummary = dashboardSummary,
                                     showDashboard = showDashboard,

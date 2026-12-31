@@ -13,8 +13,6 @@ import com.an.notes.core.common.crypto.PasswordCrypto
 import com.an.notes.core.common.model.AppJson
 import com.an.notes.core.common.model.ExportBackupNote
 import com.an.notes.core.common.model.ExportPayload
-import com.an.notes.core.common.rich.RichDocumentCodec
-import com.an.notes.core.common.rich.RichEditorEngine
 import com.an.notes.core.common.settings.AccentTheme
 import com.an.notes.core.common.settings.AppLanguage
 import com.an.notes.core.common.settings.AppStyle
@@ -142,40 +140,25 @@ class SettingsViewModel(
         val appContext = context.applicationContext
         viewModelScope.launch {
             val snap = withContext(Dispatchers.IO) {
-                val notes = runCatching { repository.allActiveAndArchivedNotes() }.getOrDefault(emptyList())
+                val agg = runCatching { repository.insightsAggregate() }
+                    .getOrDefault(com.an.notes.core.data.db.NoteInsightsAggregate())
+                val timestamps = runCatching { repository.activeNoteTimestamps() }.getOrDefault(emptyList())
                 val referenced = runCatching { repository.allReferencedAttachmentPaths() }.getOrDefault(emptySet())
                 val totalBytes = AttachmentStorage.totalSizeBytes(appContext)
                 val orphans = AttachmentStorage.findOrphanFiles(appContext, referenced)
                 val orphanBytes = orphans.sumOf { it.length() }
 
-                var totalWords = 0
-                var checklistDone = 0
-                var checklistTotal = 0
                 val zone = ZoneId.systemDefault()
-                val activeDays = HashSet<LocalDate>()
-
-                for (n in notes) {
-                    val day = Instant.ofEpochMilli(n.updatedAt).atZone(zone).toLocalDate()
-                    activeDays.add(day)
-                    if (n.locked) continue
-                    if (n.isChecklist) {
-                        val items = AppJson.decodeChecklist(n.checklist)
-                        checklistTotal += items.size
-                        checklistDone += items.count { it.done }
-                        totalWords += items.sumOf { countWords(it.text) }
-                    } else {
-                        val doc = RichDocumentCodec.decode(n.body)
-                        totalWords += RichEditorEngine.computeStats(doc).words
-                    }
-                    totalWords += countWords(n.title)
+                val activeDays = HashSet<LocalDate>(timestamps.size)
+                for (ts in timestamps) {
+                    activeDays.add(Instant.ofEpochMilli(ts.updatedAt).atZone(zone).toLocalDate())
                 }
-
                 val streak = computeStreakDays(activeDays, LocalDate.now(zone))
                 InsightsSnapshot(
-                    totalNotes = notes.size,
-                    totalWords = totalWords,
-                    checklistDone = checklistDone,
-                    checklistTotal = checklistTotal,
+                    totalNotes = agg.totalNotes,
+                    totalWords = agg.totalWords,
+                    checklistDone = agg.checklistDone,
+                    checklistTotal = agg.checklistTotal,
                     writingStreakDays = streak,
                     attachmentSizeBytes = totalBytes,
                     orphanCount = orphans.size,
@@ -591,12 +574,6 @@ class SettingsViewModel(
 
     private fun noteMatchKey(title: String, createdAt: Long): String =
         "${title.trim().lowercase(Locale.ROOT)}|$createdAt"
-
-    private fun countWords(text: String): Int {
-        val trimmed = text.trim()
-        if (trimmed.isEmpty()) return 0
-        return trimmed.split(Regex("\\s+")).count { it.isNotBlank() }
-    }
 
     private fun computeStreakDays(days: Set<LocalDate>, today: LocalDate): Int {
         if (days.isEmpty()) return 0

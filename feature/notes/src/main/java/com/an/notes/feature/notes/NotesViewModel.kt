@@ -1,5 +1,6 @@
 package com.an.notes.feature.notes
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.an.notes.core.common.text.SearchKey
@@ -9,13 +10,20 @@ import com.an.notes.core.data.db.NotebookEntity
 import com.an.notes.core.data.repository.NotesRepository
 import com.an.notes.core.data.reminder.ReminderScheduler
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 
 enum class NoteFilter { ACTIVE, ARCHIVED, TRASH }
@@ -24,6 +32,7 @@ enum class SortMode { UPDATED_DESC, UPDATED_ASC, CREATED_DESC, TITLE_ASC }
 
 enum class NoteAction { TOGGLE_PIN, TOGGLE_FAVORITE, TOGGLE_ARCHIVE, TRASH, RESTORE, DELETE_FOREVER }
 
+@Immutable
 data class NotesUiState(
     val notes: List<NoteWithTags> = emptyList(),
     val query: String = "",
@@ -41,6 +50,7 @@ data class NotesUiState(
     val isSelectionMode: Boolean get() = selectedIds.isNotEmpty()
 }
 
+@OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class NotesViewModel(
     private val repository: NotesRepository,
     private val reminders: ReminderScheduler,
@@ -75,7 +85,19 @@ class NotesViewModel(
     private val selectedIds = MutableStateFlow<Set<Long>>(emptySet())
     private val pinnedOrderIds = MutableStateFlow<List<Long>>(emptyList())
 
-    private val coreFilters = combine(query, filter, sort, selectedTag, favoritesOnly) { q, f, s, t, fav ->
+    /** Giá trị ô tìm kiếm tức thời (0 ms độ trễ khi gõ phím). */
+    val searchQuery: StateFlow<String> = query.asStateFlow()
+
+    /** Debounce 120ms khi gõ, trả về ngay (0ms) khi xoá trắng để lọc mượt không khựng. */
+    private val debouncedQuery = query
+        .debounce { if (it.isEmpty()) 0L else 120L }
+        .distinctUntilChanged()
+
+    private val ftsMatchIds = debouncedQuery
+        .mapLatest { q -> if (q.isBlank()) null else repository.searchNoteIdsFts(q) }
+        .flowOn(Dispatchers.IO)
+
+    private val coreFilters = combine(debouncedQuery, filter, sort, selectedTag, favoritesOnly) { q, f, s, t, fav ->
         CoreFilters(q, f, s, t, fav)
     }
 
@@ -88,6 +110,10 @@ class NotesViewModel(
     ) { nb, rem, lck, col, sel ->
         ExtraFilters(nb, rem, lck, col, sel)
     }
+
+    /** Nguồn duy nhất cho toàn bộ bảng ghi chú — giảm ~3× truy vấn SQL Room khi dữ liệu thay đổi. */
+    private val allNotesSource = repository.observeAll()
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     val tags: StateFlow<List<String>> = repository.observeTags()
         .map { list -> list.map { it.name } }
@@ -103,21 +129,22 @@ class NotesViewModel(
     val templates: StateFlow<List<NoteTemplateEntity>> = repository.observeTemplates()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val allNotes: StateFlow<List<NoteWithTags>> = repository.observeAll()
+    val allNotes: StateFlow<List<NoteWithTags>> = allNotesSource
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val dashboardSummary: StateFlow<DashboardSummary> = repository.observeAll()
+    val dashboardSummary: StateFlow<DashboardSummary> = allNotesSource
         .map { computeDashboardSummary(it) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DashboardSummary())
 
     val state: StateFlow<NotesUiState> = combine(
-        repository.observeAll(),
+        allNotesSource,
         coreFilters,
         extraFilters,
         pinnedOrderIds,
-    ) { notes, core, extra, pinOrder ->
-        buildState(notes, core, extra, pinOrder)
+        ftsMatchIds,
+    ) { notes, core, extra, pinOrder, ftsIds ->
+        buildState(notes, core, extra, pinOrder, ftsIds)
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NotesUiState())
@@ -293,10 +320,13 @@ class NotesViewModel(
         f: CoreFilters,
         e: ExtraFilters,
         pinOrder: List<Long>,
+        ftsIds: Set<Long>?,
     ): NotesUiState {
         val needle = SearchKey.normalize(f.query)
         val trashCount = all.count { it.note.trashed }
         val validIds = all.map { it.note.id }.toSet()
+        // Nếu FTS4 tìm thấy tập ID khớp (truy vấn prefix từ tiếng Việt O(log N)), dùng làm bộ lọc nhanh.
+        val useFtsFastPath = needle.isNotEmpty() && !ftsIds.isNullOrEmpty()
 
         val visible = all.asSequence()
             .filter { row ->
@@ -314,6 +344,7 @@ class NotesViewModel(
             .filter { row -> f.tag == null || row.tags.any { it.name == f.tag } }
             .filter { row ->
                 if (needle.isEmpty()) return@filter true
+                if (useFtsFastPath && row.note.id in ftsIds!!) return@filter true
                 val note = row.note
                 val cachedKey = note.searchKey
                 val keyToCheck = if (cachedKey.isNotEmpty()) {

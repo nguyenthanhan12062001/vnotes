@@ -1,11 +1,12 @@
 package com.an.notes.feature.notes
 
-import com.an.notes.core.common.model.AppJson
+import androidx.compose.runtime.Immutable
 import com.an.notes.core.data.db.NoteWithTags
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
+@Immutable
 data class DashboardSummary(
     val activeCount: Int = 0,
     val archivedCount: Int = 0,
@@ -46,10 +47,9 @@ internal fun computeDashboardSummary(
     var done = 0
     var total = 0
     active.forEach { row ->
-        if (!row.note.locked && row.note.checklist.isNotBlank()) {
-            val items = AppJson.decodeChecklist(row.note.checklist)
-            total += items.size
-            done += items.count { it.done }
+        if (!row.note.locked) {
+            total += row.note.checklistTotal
+            done += row.note.checklistDone
         }
     }
 

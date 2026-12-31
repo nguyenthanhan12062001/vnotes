@@ -1,6 +1,5 @@
 package com.an.notes.feature.editor
 
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -26,12 +25,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -42,6 +42,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.an.notes.core.common.model.AttachmentType
 import com.an.notes.core.common.model.NoteAttachment
+import com.an.notes.core.ui.media.BitmapMemoryCache
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Hộp thoại xem ảnh/bản vẽ toàn màn hình dạng Carousel vuốt ngang, phóng to 2 ngón & chạm đúp. */
 @Composable
@@ -75,8 +78,10 @@ fun ImageCarouselDialog(
                 modifier = Modifier.fillMaxSize(),
             ) { page ->
                 val item = items[page]
-                val fullBmp = remember(item.path, item.createdAt) {
-                    runCatching { BitmapFactory.decodeFile(item.path) }.getOrNull()
+                val fullBmp by produceState<ImageBitmap?>(initialValue = null, item.path, item.createdAt) {
+                    value = withContext(Dispatchers.IO) {
+                        BitmapMemoryCache.getOrDecode(item.path, targetMaxDim = 2048)
+                    }
                 }
                 var scale by remember(page) { mutableFloatStateOf(1f) }
                 var offsetX by remember(page) { mutableFloatStateOf(0f) }
@@ -115,9 +120,9 @@ fun ImageCarouselDialog(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (fullBmp != null) {
+                    fullBmp?.let { img ->
                         Image(
-                            bitmap = fullBmp.asImageBitmap(),
+                            bitmap = img,
                             contentDescription = stringResource(
                                 if (item.type == AttachmentType.DRAWING) R.string.editor_attach_drawing
                                 else R.string.editor_attach_photo,

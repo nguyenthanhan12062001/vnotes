@@ -82,8 +82,21 @@ interface NoteDao {
     @Query("SELECT * FROM notes WHERE trashed = 0 AND archived = 0 AND locked = 0 ORDER BY pinned DESC, updatedAt DESC LIMIT :limit")
     suspend fun unlockedNotesForPicker(limit: Int = 50): List<NoteEntity>
 
-    @Query("UPDATE notes SET checklist = :checklistJson, searchKey = :searchKey, updatedAt = :now WHERE id = :noteId AND locked = 0")
-    suspend fun updateChecklist(noteId: Long, checklistJson: String, searchKey: String, now: Long)
+    @Query(
+        "UPDATE notes SET checklist = :checklistJson, searchKey = :searchKey, " +
+            "previewText = :previewText, checklistDone = :checklistDone, checklistTotal = :checklistTotal, " +
+            "wordCount = :wordCount, updatedAt = :now WHERE id = :noteId AND locked = 0",
+    )
+    suspend fun updateChecklist(
+        noteId: Long,
+        checklistJson: String,
+        searchKey: String,
+        previewText: String,
+        checklistDone: Int,
+        checklistTotal: Int,
+        wordCount: Int,
+        now: Long,
+    )
 
     @Query("SELECT id, title, body, locked FROM notes")
     suspend fun rowsForSearchKey(): List<SearchKeyRow>
@@ -105,4 +118,22 @@ interface NoteDao {
 
     @Query("SELECT * FROM notes WHERE trashed = 0")
     suspend fun allActiveAndArchived(): List<NoteEntity>
+
+    /** Truy vấn chỉ mục toàn văn FTS4 O(log N) trả về danh sách id ghi chú khớp từ khoá. */
+    @Query("SELECT docid FROM notes_fts WHERE notes_fts MATCH :matchQuery")
+    suspend fun searchFtsIds(matchQuery: String): List<Long>
+
+    /** Tổng hợp thống kê trực tiếp bằng SQL (0 lần đọc body / parse JSON). */
+    @Query(
+        "SELECT COUNT(*) AS totalNotes, " +
+            "COALESCE(SUM(wordCount), 0) AS totalWords, " +
+            "COALESCE(SUM(checklistDone), 0) AS checklistDone, " +
+            "COALESCE(SUM(checklistTotal), 0) AS checklistTotal " +
+            "FROM notes WHERE trashed = 0",
+    )
+    suspend fun insightsAggregate(): NoteInsightsAggregate
+
+    /** Chỉ lấy dấu thời gian tạo/sửa để tính chuỗi ngày viết mà không tải nội dung nặng. */
+    @Query("SELECT createdAt, updatedAt FROM notes WHERE trashed = 0")
+    suspend fun allActiveTimestamps(): List<NoteTimestampRow>
 }

@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,12 +61,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.an.notes.core.common.cache.NoteParseCache
 import com.an.notes.core.common.rich.NoteLinksHelper
-import com.an.notes.core.common.rich.RichDocumentCodec
 import com.an.notes.core.common.text.SearchKey
 import com.an.notes.core.data.db.NoteWithTags
 import com.an.notes.core.ui.R as CoreR
 import com.an.notes.core.ui.theme.noteContainerColor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -101,7 +104,9 @@ fun NoteGraphDialog(
     onDismiss: () -> Unit,
     onOpenNote: (Long) -> Unit,
 ) {
-    val graph = remember(notes) { buildNoteGraph(notes) }
+    val graph by produceState(initialValue = NoteGraphModel(emptyList(), emptyList()), notes) {
+        value = withContext(Dispatchers.Default) { buildNoteGraph(notes) }
+    }
     var scale by remember { mutableFloatStateOf(1f) }
     var panOffset by remember { mutableStateOf(Offset.Zero) }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
@@ -432,7 +437,9 @@ private fun buildNoteGraph(rows: List<NoteWithTags>): NoteGraphModel {
     val edgeSet = LinkedHashSet<Pair<Int, Int>>()
     val degree = IntArray(n)
     eligible.forEachIndexed { fromIdx, row ->
-        val text = RichDocumentCodec.decode(row.note.body).text
+        val body = row.note.body
+        if (!body.contains("[[")) return@forEachIndexed
+        val text = NoteParseCache.richPlainText(row.note.id, row.note.updatedAt, body)
         val links = NoteLinksHelper.extractWikiLinks(text)
         links.forEach { linkTitle ->
             val targetIdx = titleIndex[SearchKey.normalize(linkTitle)]

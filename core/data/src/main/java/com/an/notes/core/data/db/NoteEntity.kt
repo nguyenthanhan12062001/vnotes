@@ -1,5 +1,6 @@
 package com.an.notes.core.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -50,6 +51,22 @@ data class NoteEntity(
     val reminderAt: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
+    /** Bản xem trước văn bản thuần (tối đa 240 ký tự) tính sẵn khi lưu — rỗng khi [locked] = true. */
+    @ColumnInfo(defaultValue = "") val previewText: String = "",
+    /** Đường dẫn ảnh/bản vẽ đầu tiên để render NoteCard ngay không cần parse attachmentsJson. */
+    @ColumnInfo(defaultValue = "") val firstAttachmentPath: String = "",
+    /** Số lượng tệp đính kèm không phải âm thanh. */
+    @ColumnInfo(defaultValue = "0") val attachmentCount: Int = 0,
+    /** Số lượng bản ghi âm. */
+    @ColumnInfo(defaultValue = "0") val audioCount: Int = 0,
+    /** Số lượng bảng kẻ ô. */
+    @ColumnInfo(defaultValue = "0") val tableCount: Int = 0,
+    /** Số mục checklist đã hoàn thành. */
+    @ColumnInfo(defaultValue = "0") val checklistDone: Int = 0,
+    /** Tổng số mục checklist. */
+    @ColumnInfo(defaultValue = "0") val checklistTotal: Int = 0,
+    /** Tổng số từ (chỉ đếm tiêu đề khi [locked] = true). */
+    @ColumnInfo(defaultValue = "0") val wordCount: Int = 0,
 ) {
     val isChecklist: Boolean get() = type == TYPE_CHECKLIST
 
@@ -66,4 +83,18 @@ data class SearchKeyRow(
     val title: String,
     val body: String,
     val locked: Boolean,
+)
+
+/** Kết quả tổng hợp SQL trực tiếp cho Settings Insights (0 lần parse JSON). */
+data class NoteInsightsAggregate(
+    val totalNotes: Int = 0,
+    val totalWords: Int = 0,
+    val checklistDone: Int = 0,
+    val checklistTotal: Int = 0,
+)
+
+/** Dấu thời gian gọn nhẹ để tính chuỗi ngày viết (streak) không đọc cột body/JSON. */
+data class NoteTimestampRow(
+    val createdAt: Long,
+    val updatedAt: Long,
 )

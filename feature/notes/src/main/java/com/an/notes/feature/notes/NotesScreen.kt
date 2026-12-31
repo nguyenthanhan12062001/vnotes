@@ -192,6 +192,7 @@ fun NotesScreen(
     onSavePinnedOrder: (List<Long>) -> Unit = {},
     onToggleThemeMode: () -> Unit = {},
     onSelectViewMode: (NotesViewMode) -> Unit = { onToggleViewMode() },
+    searchQuery: String = state.query,
 ) {
     var sheetNote by remember { mutableStateOf<NoteWithTags?>(null) }
     var notebookTargetId by remember { mutableStateOf<Long?>(null) }
@@ -206,7 +207,7 @@ fun NotesScreen(
     var showPinnedReorder by remember { mutableStateOf(false) }
     var searchExpanded by remember { mutableStateOf(false) }
     var speedDialOpen by remember { mutableStateOf(false) }
-    val isSearchOpen = searchExpanded || state.query.isNotEmpty()
+    val isSearchOpen = searchExpanded || searchQuery.isNotEmpty()
     val searchFocusRequester = remember { FocusRequester() }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -375,7 +376,7 @@ fun NotesScreen(
                 )
             } else {
                 KeepHeaderBar(
-                    query = state.query,
+                    query = searchQuery,
                     searchExpanded = isSearchOpen,
                     viewMode = viewMode,
                     showCalendarView = showCalendarView,

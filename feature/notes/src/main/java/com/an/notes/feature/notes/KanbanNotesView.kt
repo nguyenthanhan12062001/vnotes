@@ -49,7 +49,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.an.notes.core.common.model.AppJson
+import com.an.notes.core.common.rich.RichDocumentCodec
 import com.an.notes.core.data.db.NoteWithTags
 import com.an.notes.core.ui.theme.LocalCardCornerStyle
 import com.an.notes.core.ui.theme.cardCornerRadius
@@ -98,11 +98,12 @@ fun KanbanNotesView(
             val inProgress = mutableListOf<NoteWithTags>()
             val done = mutableListOf<NoteWithTags>()
             notes.forEach { row ->
-                val checks = if (!row.note.locked) AppJson.decodeChecklist(row.note.checklist) else emptyList()
+                val total = if (row.note.locked) 0 else row.note.checklistTotal
+                val doneCount = if (row.note.locked) 0 else row.note.checklistDone
                 when {
-                    checks.isEmpty() -> todo += row
-                    checks.all { it.done } -> done += row
-                    checks.any { it.done } -> inProgress += row
+                    total == 0 -> todo += row
+                    doneCount >= total -> done += row
+                    doneCount > 0 -> inProgress += row
                     else -> todo += row
                 }
             }
@@ -237,8 +238,15 @@ private fun KanbanCard(
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val corner = cardCornerRadius(LocalCardCornerStyle.current)
-    val checks = remember(row.note.checklist, row.note.locked) {
-        if (row.note.locked) emptyList() else AppJson.decodeChecklist(row.note.checklist)
+    val checkTotal = if (row.note.locked) 0 else row.note.checklistTotal
+    val checkDone = if (row.note.locked) 0 else row.note.checklistDone
+    val preview = remember(row.note.previewText, row.note.body, row.note.locked) {
+        when {
+            row.note.locked -> ""
+            row.note.previewText.isNotBlank() -> row.note.previewText
+            row.note.body.isBlank() || RichDocumentCodec.isEncoded(row.note.body) -> ""
+            else -> row.note.body
+        }
     }
 
     Surface(
@@ -301,18 +309,17 @@ private fun KanbanCard(
                     }
                 }
             }
-            if (!row.note.locked && row.note.body.isNotBlank()) {
+            if (preview.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = row.note.body,
+                    text = preview,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (checks.isNotEmpty()) {
-                val doneCount = checks.count { it.done }
+            if (checkTotal > 0) {
                 Spacer(Modifier.height(6.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -320,14 +327,14 @@ private fun KanbanCard(
                 ) {
                     Icon(Icons.Rounded.Checklist, contentDescription = null, modifier = Modifier.size(13.dp))
                     Text(
-                        text = "$doneCount/${checks.size}",
+                        text = "$checkDone/$checkTotal",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Medium,
                     )
                 }
                 Spacer(Modifier.height(3.dp))
                 LinearProgressIndicator(
-                    progress = { (doneCount.toFloat() / checks.size).coerceIn(0f, 1f) },
+                    progress = { (checkDone.toFloat() / checkTotal).coerceIn(0f, 1f) },
                     modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
                 )
             }

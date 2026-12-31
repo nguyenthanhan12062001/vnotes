@@ -7,18 +7,27 @@ import com.an.notes.core.ui.locale.AppLocale
 import com.an.notes.di.AppContainer
 import com.an.notes.quick.AppShortcutsHelper
 import com.an.notes.worker.MaintenanceWorker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class NotesApp : Application() {
 
     lateinit var container: AppContainer
         private set
 
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
-        syncNotificationChannel()
-        AppShortcutsHelper.sync(this, container.settings.language.value)
-        MaintenanceWorker.schedule(this)
+        // Đẩy các tác vụ khởi tạo phụ khỏi Main Thread để giảm thời gian cold start.
+        appScope.launch {
+            syncNotificationChannel()
+            AppShortcutsHelper.sync(this@NotesApp, container.settings.language.value)
+            MaintenanceWorker.schedule(this@NotesApp)
+        }
     }
 
     /**

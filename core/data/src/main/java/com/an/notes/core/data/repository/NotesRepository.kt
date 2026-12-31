@@ -1,15 +1,18 @@
 package com.an.notes.core.data.repository
 
 import androidx.room.withTransaction
+import com.an.notes.core.common.model.NoteSummaryExtractor
 import com.an.notes.core.common.text.Sanitizer
 import com.an.notes.core.common.text.SearchKey
 import com.an.notes.core.data.db.NoteDao
 import com.an.notes.core.data.db.NoteEntity
+import com.an.notes.core.data.db.NoteInsightsAggregate
 import com.an.notes.core.data.db.NoteRevisionDao
 import com.an.notes.core.data.db.NoteRevisionEntity
 import com.an.notes.core.data.db.NoteTagCrossRef
 import com.an.notes.core.data.db.NoteTemplateDao
 import com.an.notes.core.data.db.NoteTemplateEntity
+import com.an.notes.core.data.db.NoteTimestampRow
 import com.an.notes.core.data.db.NoteWithTags
 import com.an.notes.core.data.db.NotebookDao
 import com.an.notes.core.data.db.NotebookEntity
@@ -79,9 +82,35 @@ class NotesRepository(
         if (updated == items) return row
         val checklistJson = com.an.notes.core.common.model.AppJson.encodeChecklist(updated)
         val searchKey = SearchKey.forNote(row.title, row.body, false, checklistJson, row.tablesJson, row.notebook)
+        val summary = NoteSummaryExtractor.extract(
+            title = row.title,
+            body = row.body,
+            isChecklist = true,
+            checklistJson = checklistJson,
+            attachmentsJson = row.attachmentsJson,
+            tablesJson = row.tablesJson,
+            locked = false,
+        )
         val now = System.currentTimeMillis()
-        noteDao.updateChecklist(noteId, checklistJson, searchKey, now)
-        return row.copy(checklist = checklistJson, searchKey = searchKey, updatedAt = now)
+        noteDao.updateChecklist(
+            noteId = noteId,
+            checklistJson = checklistJson,
+            searchKey = searchKey,
+            previewText = summary.previewText,
+            checklistDone = summary.checklistDone,
+            checklistTotal = summary.checklistTotal,
+            wordCount = summary.wordCount,
+            now = now,
+        )
+        return row.copy(
+            checklist = checklistJson,
+            searchKey = searchKey,
+            previewText = summary.previewText,
+            checklistDone = summary.checklistDone,
+            checklistTotal = summary.checklistTotal,
+            wordCount = summary.wordCount,
+            updatedAt = now,
+        )
     }
 
     suspend fun trashCount(): Int = noteDao.trashCount()
@@ -95,6 +124,15 @@ class NotesRepository(
                 com.an.notes.core.common.model.AppJson.decodeAttachments(note.attachmentsJson)
                     .map { it.label }
             }
+            val summary = NoteSummaryExtractor.extract(
+                title = note.title,
+                body = note.body,
+                isChecklist = note.isChecklist,
+                checklistJson = note.checklist,
+                attachmentsJson = note.attachmentsJson,
+                tablesJson = note.tablesJson,
+                locked = note.locked,
+            )
             val stored = note.copy(
                 searchKey = SearchKey.forNote(
                     title = note.title,
@@ -106,6 +144,14 @@ class NotesRepository(
                     attachmentLabels = attLabels,
                     tags = cleanTags,
                 ),
+                previewText = summary.previewText,
+                firstAttachmentPath = summary.firstAttachmentPath,
+                attachmentCount = summary.attachmentCount,
+                audioCount = summary.audioCount,
+                tableCount = summary.tableCount,
+                checklistDone = summary.checklistDone,
+                checklistTotal = summary.checklistTotal,
+                wordCount = summary.wordCount,
             )
             // Lưu bản chụp lịch sử phiên bản tự động nếu ghi chú cũ đã có nội dung khác.
             if (stored.id > 0L && !stored.locked) {
@@ -205,6 +251,26 @@ class NotesRepository(
         noteDao.allAttachmentsJson().flatMapTo(HashSet()) { extractAttachmentPaths(it) }
 
     suspend fun allActiveAndArchivedNotes(): List<NoteEntity> = noteDao.allActiveAndArchived()
+
+    suspend fun insightsAggregate(): NoteInsightsAggregate = noteDao.insightsAggregate()
+
+    suspend fun activeNoteTimestamps(): List<NoteTimestampRow> = noteDao.allActiveTimestamps()
+
+    /**
+     * Tìm ID ghi chú bằng FTS4 (O(log N)).
+     * Trả về null nếu truy vấn rỗng hoặc chỉ chứa ký tự đặc biệt để caller fallback an toàn.
+     */
+    suspend fun searchNoteIdsFts(rawQuery: String): Set<Long>? {
+        val normalized = SearchKey.normalize(rawQuery)
+        if (normalized.isEmpty()) return null
+        val tokens = normalized.split(' ')
+            .map { tok -> tok.filter { it.isLetterOrDigit() } }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        if (tokens.isEmpty()) return null
+        val matchExpr = tokens.joinToString(" ") { "$it*" }
+        return runCatching { noteDao.searchFtsIds(matchExpr).toSet() }.getOrNull()
+    }
 
     private fun extractAttachmentPaths(attachmentsJson: String): List<String> {
         if (attachmentsJson.length <= 2) return emptyList()
