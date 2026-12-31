@@ -39,6 +39,19 @@ class ReminderWorker(
             ?.takeIf { it.isNotBlank() }
             ?: localized(R.string.reminder_default_title)
 
+        val app = applicationContext as? NotesApp
+        val noteRow = if (app != null) {
+            kotlinx.coroutines.runBlocking {
+                runCatching { app.container.repository.getNote(noteId)?.note }.getOrNull()
+            }
+        } else {
+            null
+        }
+        // Không gửi thông báo rác nếu ghi chú đã bị xoá hoặc chuyển vào thùng rác.
+        if (app != null && (noteRow == null || noteRow.trashed)) {
+            return Result.success()
+        }
+
         if (!hasNotificationPermission()) return Result.success()
 
         val intent = Intent(applicationContext, MainActivity::class.java).apply {
@@ -52,6 +65,29 @@ class ReminderWorker(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+        val snoozeIntent = Intent(applicationContext, ReminderActionReceiver::class.java).apply {
+            action = ReminderActionReceiver.ACTION_SNOOZE_1H
+            putExtra(EXTRA_NOTE_ID, noteId)
+            putExtra(EXTRA_NOTE_TITLE, title)
+        }
+        val snoozePi = PendingIntent.getBroadcast(
+            applicationContext,
+            noteId.toInt() * 10 + 1,
+            snoozeIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val doneIntent = Intent(applicationContext, ReminderActionReceiver::class.java).apply {
+            action = ReminderActionReceiver.ACTION_DONE
+            putExtra(EXTRA_NOTE_ID, noteId)
+        }
+        val donePi = PendingIntent.getBroadcast(
+            applicationContext,
+            noteId.toInt() * 10 + 2,
+            doneIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
         val notification = NotificationCompat.Builder(applicationContext, NotesApp.CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
@@ -59,21 +95,27 @@ class ReminderWorker(
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
+            .addAction(0, localized(R.string.reminder_action_snooze), snoozePi)
+            .addAction(0, localized(R.string.reminder_action_done), donePi)
             .build()
 
         NotificationManagerCompat.from(applicationContext).notify(noteId.toInt(), notification)
 
-        // Tự động lên lịch lại nếu người dùng chọn nhắc lặp (Hằng ngày / Hằng tuần / Hằng tháng).
+        // Tự động lên lịch lại từ mốc trigger gốc (tránh trôi giờ khi bị trễ Doze).
         val repeatRaw = inputData.getString(ReminderScheduler.KEY_REPEAT)
         val repeatMode = com.an.notes.core.common.settings.RepeatMode.fromName(repeatRaw)
-        val nextAt = ReminderScheduler.nextTriggerMillis(System.currentTimeMillis(), repeatMode)
+        val scheduledBase = inputData.getLong(ReminderScheduler.KEY_TRIGGER_AT, System.currentTimeMillis())
+        val nextAt = ReminderScheduler.nextTriggerMillis(scheduledBase, repeatMode, System.currentTimeMillis())
         if (nextAt != null) {
-            val app = applicationContext as? NotesApp
             app?.container?.reminders?.schedule(noteId, title, nextAt, repeatMode)
             if (app != null) {
                 kotlinx.coroutines.runBlocking {
                     runCatching { app.container.repository.setReminderAt(noteId, nextAt) }
                 }
+            }
+        } else if (app != null) {
+            kotlinx.coroutines.runBlocking {
+                runCatching { app.container.repository.setReminderAt(noteId, null) }
             }
         }
         return Result.success()
@@ -99,6 +141,7 @@ class ReminderWorker(
 
     companion object {
         const val EXTRA_NOTE_ID = "com.an.notes.extra.NOTE_ID"
+        const val EXTRA_NOTE_TITLE = "com.an.notes.extra.NOTE_TITLE"
         private const val MAX_TITLE = 80
     }
 }

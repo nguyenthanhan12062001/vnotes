@@ -90,4 +90,19 @@ interface NoteDao {
 
     @Query("UPDATE notes SET searchKey = :key WHERE id = :noteId")
     suspend fun updateSearchKey(noteId: Long, key: String)
+
+    @Query("SELECT attachmentsJson FROM notes")
+    suspend fun allAttachmentsJson(): List<String>
+
+    @Query("SELECT attachmentsJson FROM notes WHERE trashed = 1")
+    suspend fun trashedAttachmentsJson(): List<String>
+
+    @Query("SELECT attachmentsJson FROM notes WHERE trashed = 1 AND trashedAt IS NOT NULL AND trashedAt < :cutoffMillis")
+    suspend fun expiredTrashedAttachmentsJson(cutoffMillis: Long): List<String>
+
+    @Query("DELETE FROM notes WHERE trashed = 1 AND trashedAt IS NOT NULL AND trashedAt < :cutoffMillis")
+    suspend fun deleteExpiredTrashed(cutoffMillis: Long): Int
+
+    @Query("SELECT * FROM notes WHERE trashed = 0")
+    suspend fun allActiveAndArchived(): List<NoteEntity>
 }

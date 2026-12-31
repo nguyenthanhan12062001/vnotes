@@ -2,7 +2,7 @@ package com.an.notes.core.common.settings
 
 /** Chế độ giao diện. Không phụ thuộc Android để dùng chung cho data & UI. */
 enum class ThemeMode {
-    SYSTEM, LIGHT, DARK;
+    SYSTEM, LIGHT, DARK, AMOLED, SEPIA;
 
     companion object {
         fun fromName(raw: String?): ThemeMode =
@@ -22,7 +22,7 @@ enum class AppStyle {
 
 /** Họa tiết giấy khi dùng phong cách Cuốn sổ tay thật. */
 enum class PaperPattern {
-    RULED, GRID, DOTTED, BLANK;
+    RULED, GRID, DOTTED, BLANK, KRAFT, VINTAGE, BLUEPRINT;
 
     companion object {
         fun fromName(raw: String?): PaperPattern =
@@ -93,13 +93,33 @@ enum class AppLanguage(val languageTag: String) {
     }
 }
 
-/** Kiểu hiển thị danh sách ghi chú giống Google Keep (lưới so le / danh sách). */
+/** Kiểu hiển thị danh sách ghi chú (lưới so le, danh sách, bảng Kanban, dòng thời gian). */
 enum class NotesViewMode {
-    GRID, LIST;
+    GRID, LIST, KANBAN, TIMELINE;
 
     companion object {
         fun fromName(raw: String?): NotesViewMode =
             entries.firstOrNull { it.name == raw } ?: GRID
+    }
+}
+
+/** Mật độ hiển thị thẻ ghi chú trên màn hình chính. */
+enum class CardDensity {
+    COMPACT, COMFORTABLE, SPACIOUS;
+
+    companion object {
+        fun fromName(raw: String?): CardDensity =
+            entries.firstOrNull { it.name == raw } ?: COMFORTABLE
+    }
+}
+
+/** Độ bo góc của thẻ ghi chú. */
+enum class CardCornerStyle {
+    SUBTLE, ROUNDED, SOFT;
+
+    companion object {
+        fun fromName(raw: String?): CardCornerStyle =
+            entries.firstOrNull { it.name == raw } ?: ROUNDED
     }
 }
 

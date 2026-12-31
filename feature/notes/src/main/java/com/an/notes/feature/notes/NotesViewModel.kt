@@ -8,10 +8,12 @@ import com.an.notes.core.data.db.NoteWithTags
 import com.an.notes.core.data.db.NotebookEntity
 import com.an.notes.core.data.repository.NotesRepository
 import com.an.notes.core.data.reminder.ReminderScheduler
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -42,6 +44,7 @@ data class NotesUiState(
 class NotesViewModel(
     private val repository: NotesRepository,
     private val reminders: ReminderScheduler,
+    private val onDeleteFiles: (List<String>) -> Unit = {},
 ) : ViewModel() {
 
     private data class CoreFilters(
@@ -70,6 +73,7 @@ class NotesViewModel(
     private val lockedOnly = MutableStateFlow(false)
     private val colorFilter = MutableStateFlow<Int?>(null)
     private val selectedIds = MutableStateFlow<Set<Long>>(emptySet())
+    private val pinnedOrderIds = MutableStateFlow<List<Long>>(emptyList())
 
     private val coreFilters = combine(query, filter, sort, selectedTag, favoritesOnly) { q, f, s, t, fav ->
         CoreFilters(q, f, s, t, fav)
@@ -99,13 +103,24 @@ class NotesViewModel(
     val templates: StateFlow<List<NoteTemplateEntity>> = repository.observeTemplates()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val allNotes: StateFlow<List<NoteWithTags>> = repository.observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val dashboardSummary: StateFlow<DashboardSummary> = repository.observeAll()
+        .map { computeDashboardSummary(it) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DashboardSummary())
+
     val state: StateFlow<NotesUiState> = combine(
         repository.observeAll(),
         coreFilters,
         extraFilters,
-    ) { notes, core, extra ->
-        buildState(notes, core, extra)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NotesUiState())
+        pinnedOrderIds,
+    ) { notes, core, extra, pinOrder ->
+        buildState(notes, core, extra, pinOrder)
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NotesUiState())
 
     fun setQuery(value: String) {
         query.value = value.take(120)
@@ -144,6 +159,21 @@ class NotesViewModel(
         colorFilter.value = value
     }
 
+    fun setPinnedOrder(ids: List<Long>) {
+        pinnedOrderIds.value = ids.filter { it > 0L }.distinct()
+    }
+
+    fun resetFiltersToAll() {
+        filter.value = NoteFilter.ACTIVE
+        selectedTag.value = null
+        selectedNotebook.value = null
+        favoritesOnly.value = false
+        remindersOnly.value = false
+        lockedOnly.value = false
+        colorFilter.value = null
+        selectedIds.value = emptySet()
+    }
+
     fun toggleSelection(noteId: Long) {
         val current = selectedIds.value
         selectedIds.value = if (noteId in current) current - noteId else current + noteId
@@ -172,14 +202,18 @@ class NotesViewModel(
                 NoteAction.RESTORE -> repository.restore(id)
                 NoteAction.DELETE_FOREVER -> {
                     reminders.cancel(id)
-                    repository.deleteForever(id)
+                    val paths = repository.deleteForever(id)
+                    if (paths.isNotEmpty()) onDeleteFiles(paths)
                 }
             }
         }
     }
 
     fun emptyTrash() {
-        viewModelScope.launch { repository.emptyTrash() }
+        viewModelScope.launch {
+            val paths = repository.emptyTrash()
+            if (paths.isNotEmpty()) onDeleteFiles(paths)
+        }
     }
 
     fun setColor(noteId: Long, color: Int) {
@@ -241,7 +275,8 @@ class NotesViewModel(
         selectedIds.value = emptySet()
         viewModelScope.launch {
             ids.forEach { reminders.cancel(it) }
-            repository.batchDeleteForever(ids)
+            val paths = repository.batchDeleteForever(ids)
+            if (paths.isNotEmpty()) onDeleteFiles(paths)
         }
     }
 
@@ -257,6 +292,7 @@ class NotesViewModel(
         all: List<NoteWithTags>,
         f: CoreFilters,
         e: ExtraFilters,
+        pinOrder: List<Long>,
     ): NotesUiState {
         val needle = SearchKey.normalize(f.query)
         val trashCount = all.count { it.note.trashed }
@@ -279,17 +315,24 @@ class NotesViewModel(
             .filter { row ->
                 if (needle.isEmpty()) return@filter true
                 val note = row.note
-                val deepKey = SearchKey.forNote(
-                    title = note.title,
-                    body = note.body,
-                    locked = note.locked,
-                    checklistJson = note.checklist,
-                    tablesJson = note.tablesJson,
-                    notebook = note.notebook,
-                )
-                SearchKey.matches(deepKey, needle)
+                val cachedKey = note.searchKey
+                val keyToCheck = if (cachedKey.isNotEmpty()) {
+                    cachedKey
+                } else {
+                    SearchKey.forNote(
+                        title = note.title,
+                        body = note.body,
+                        locked = note.locked,
+                        checklistJson = note.checklist,
+                        tablesJson = note.tablesJson,
+                        notebook = note.notebook,
+                        tags = row.tags.map { it.name },
+                    )
+                }
+                SearchKey.matches(keyToCheck, needle) ||
+                    row.tags.any { SearchKey.matches(SearchKey.normalize(it.name), needle) }
             }
-            .sortedWith(comparator(f.sort))
+            .sortedWith(comparator(f.sort, pinOrder))
             .toList()
 
         return NotesUiState(
@@ -308,17 +351,15 @@ class NotesViewModel(
         )
     }
 
-    private fun comparator(mode: SortMode): Comparator<NoteWithTags> = when (mode) {
-        SortMode.UPDATED_DESC -> compareByDescending<NoteWithTags> { it.note.pinned }
-            .thenByDescending { it.note.updatedAt }
-
-        SortMode.UPDATED_ASC -> compareByDescending<NoteWithTags> { it.note.pinned }
-            .thenBy { it.note.updatedAt }
-
-        SortMode.CREATED_DESC -> compareByDescending<NoteWithTags> { it.note.pinned }
-            .thenByDescending { it.note.createdAt }
-
-        SortMode.TITLE_ASC -> compareByDescending<NoteWithTags> { it.note.pinned }
-            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.note.title }
+    private fun comparator(mode: SortMode, pinOrder: List<Long>): Comparator<NoteWithTags> {
+        val rankMap = pinOrder.withIndex().associate { (i, id) -> id to i }
+        val base = compareByDescending<NoteWithTags> { it.note.pinned }
+            .thenBy { row -> if (row.note.pinned) rankMap[row.note.id] ?: Int.MAX_VALUE else 0 }
+        return when (mode) {
+            SortMode.UPDATED_DESC -> base.thenByDescending { it.note.updatedAt }
+            SortMode.UPDATED_ASC -> base.thenBy { it.note.updatedAt }
+            SortMode.CREATED_DESC -> base.thenByDescending { it.note.createdAt }
+            SortMode.TITLE_ASC -> base.thenBy(String.CASE_INSENSITIVE_ORDER) { it.note.title }
+        }
     }
 }

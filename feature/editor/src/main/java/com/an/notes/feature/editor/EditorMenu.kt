@@ -19,10 +19,12 @@ import androidx.compose.material.icons.filled.Label
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.TextFields
@@ -45,6 +47,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.an.notes.core.ui.R as CoreR
+import com.an.notes.core.ui.locale.LocalAppLanguage
+import com.an.notes.core.ui.locale.ProvideAppLocale
 
 /** Cụm nút trên AppBar của Editor: Undo / Redo / Preview / Menu / Save. */
 @Composable
@@ -66,6 +70,7 @@ fun EditorTopBarActions(
     onAddPhoto: () -> Unit = {},
     onAddDrawing: () -> Unit = {},
     onRecordAudio: () -> Unit = {},
+    onDictate: () -> Unit = {},
     onInsertTable: () -> Unit = {},
     onOpenHistory: () -> Unit = {},
     onExport: () -> Unit = {},
@@ -73,6 +78,7 @@ fun EditorTopBarActions(
     onDecorate: () -> Unit = {},
     onOpenOutlineLinks: () -> Unit = {},
     onToggleZen: () -> Unit = {},
+    onOpenReader: () -> Unit = {},
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
 
@@ -122,7 +128,9 @@ fun EditorTopBarActions(
         )
     }
 
+    val appLanguage = LocalAppLanguage.current
     DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+        ProvideAppLocale(language = appLanguage) {
         MenuAction(
             icon = Icons.Default.PushPin,
             label = stringResource(
@@ -232,6 +240,16 @@ fun EditorTopBarActions(
                     menuExpanded = false
                 },
             )
+            if (!state.isChecklist) {
+                MenuAction(
+                    icon = Icons.Default.RecordVoiceOver,
+                    label = stringResource(R.string.editor_menu_dictate),
+                    onClick = {
+                        onDictate()
+                        menuExpanded = false
+                    },
+                )
+            }
             MenuAction(
                 icon = Icons.Default.TableChart,
                 label = stringResource(R.string.editor_menu_insert_table),
@@ -265,6 +283,16 @@ fun EditorTopBarActions(
                     menuExpanded = false
                 },
             )
+            if (!state.isChecklist) {
+                MenuAction(
+                    icon = Icons.Default.MenuBook,
+                    label = stringResource(R.string.reader_title),
+                    onClick = {
+                        onOpenReader()
+                        menuExpanded = false
+                    },
+                )
+            }
             HorizontalDivider()
             if (state.id > 0L && !state.locked) {
                 MenuAction(
@@ -292,6 +320,7 @@ fun EditorTopBarActions(
                     menuExpanded = false
                 },
             )
+            }
         }
     }
 }

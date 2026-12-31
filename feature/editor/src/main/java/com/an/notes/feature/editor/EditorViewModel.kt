@@ -915,14 +915,30 @@ class EditorViewModel(
 
     // ---------- Khoá / mã hoá ----------
 
-    fun lockNote() {
+    /** Mã hoá / giải mã tệp đính kèm trên đĩa khi khoá/mở khoá ghi chú. */
+    val cryptoManager: CryptoManager get() = crypto
+
+    fun lockNote(onFilesToEncrypt: (List<NoteAttachment>) -> Unit = {}) {
         if (state.locked || state.contentHidden) return
         val encodedBody = if (state.isChecklist) "" else RichDocumentCodec.encode(state.richDoc)
+        val attachmentsToProtect = state.attachments
         cipherPayload = crypto.encrypt(
             AppJson.encodeSecret(
-                SecretContent(body = encodedBody, checklist = state.items, tables = state.tables),
+                SecretContent(
+                    body = encodedBody,
+                    checklist = state.items,
+                    tables = state.tables,
+                    attachments = attachmentsToProtect,
+                ),
             ),
         )
+        val idToPurge = state.id
+        if (idToPurge > 0L) {
+            viewModelScope.launch { repository.clearRevisionsForNote(idToPurge) }
+        }
+        if (attachmentsToProtect.isNotEmpty()) {
+            onFilesToEncrypt(attachmentsToProtect)
+        }
         undoStack.clear()
         redoStack.clear()
         state = state.copy(
@@ -932,6 +948,7 @@ class EditorViewModel(
             richDoc = RichDocument(),
             items = emptyList(),
             tables = emptyList(),
+            attachments = emptyList(),
             preview = false,
             canUndo = false,
             canRedo = false,
@@ -939,7 +956,7 @@ class EditorViewModel(
     }
 
     /** Chỉ gọi sau khi BiometricGate xác thực thành công. */
-    fun unlockNote() {
+    fun unlockNote(onFilesToDecrypt: (List<NoteAttachment>) -> Unit = {}) {
         if (!state.locked) {
             state = state.copy(unlocked = true)
             return
@@ -950,11 +967,15 @@ class EditorViewModel(
             return
         }
         val secret = AppJson.decodeSecret(plain) ?: SecretContent()
+        if (secret.attachments.isNotEmpty()) {
+            onFilesToDecrypt(secret.attachments)
+        }
         state = state.copy(
             body = secret.body,
             richDoc = RichDocumentCodec.decode(secret.body),
             items = secret.checklist,
             tables = secret.tables,
+            attachments = secret.attachments,
             unlocked = true,
         )
     }
@@ -1002,11 +1023,17 @@ class EditorViewModel(
         val bodyToStore: String
         val checklistToStore: String
         val tablesToStore: String
+        val attachmentsToStore: String
         if (snapshot.locked) {
             if (snapshot.unlocked) {
                 cipherPayload = crypto.encrypt(
                     AppJson.encodeSecret(
-                        SecretContent(body = encodedBody, checklist = items, tables = snapshot.tables),
+                        SecretContent(
+                            body = encodedBody,
+                            checklist = items,
+                            tables = snapshot.tables,
+                            attachments = snapshot.attachments,
+                        ),
                     ),
                 )
             }
@@ -1014,10 +1041,12 @@ class EditorViewModel(
             bodyToStore = cipherPayload
             checklistToStore = NoteEntity.EMPTY_LIST
             tablesToStore = NoteEntity.EMPTY_LIST
+            attachmentsToStore = NoteEntity.EMPTY_LIST
         } else {
             bodyToStore = Sanitizer.body(encodedBody)
             checklistToStore = AppJson.encodeChecklist(items)
             tablesToStore = AppJson.encodeTables(snapshot.tables)
+            attachmentsToStore = AppJson.encodeAttachments(snapshot.attachments)
         }
 
         val plainContentEmpty = snapshot.richDoc.text.isEmpty() &&
@@ -1042,7 +1071,7 @@ class EditorViewModel(
             bookmarkColor = snapshot.bookmarkColor.coerceIn(0, 6),
             washiTape = snapshot.washiTape.coerceIn(0, 6),
             sticker = snapshot.sticker.trim().take(8),
-            attachmentsJson = AppJson.encodeAttachments(snapshot.attachments),
+            attachmentsJson = attachmentsToStore,
             tablesJson = tablesToStore,
             pinned = snapshot.pinned,
             favorite = snapshot.favorite,

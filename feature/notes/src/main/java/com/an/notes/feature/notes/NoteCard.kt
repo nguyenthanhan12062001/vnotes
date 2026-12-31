@@ -122,6 +122,8 @@ fun NoteCard(
     val paperPattern = LocalPaperPattern.current
     val isNotebookMode = appStyle == AppStyle.NOTEBOOK
     val darkTheme = LocalIsDarkTheme.current
+    val cardDensity = com.an.notes.core.ui.theme.LocalCardDensity.current
+    val cardCornerStyle = com.an.notes.core.ui.theme.LocalCardCornerStyle.current
     val noteFont = remember(note.fontKey, defaultFont) {
         NoteFont.fromName(note.fontKey) ?: defaultFont
     }
@@ -130,7 +132,8 @@ fun NoteCard(
 
     val containerColor = noteContainerColor(note.color)
     val borderColor = if (isSelected) MaterialTheme.colorScheme.primary else noteBorderColor(note.color)
-    val corner = if (isNotebookMode) 10.dp else 18.dp
+    val corner = if (isNotebookMode) 10.dp else com.an.notes.core.ui.theme.cardCornerRadius(cardCornerStyle)
+    val innerPad = com.an.notes.core.ui.theme.cardContentPadding(cardDensity)
     val attachments = remember(note.attachmentsJson, note.locked) {
         if (note.locked) emptyList() else AppJson.decodeAttachments(note.attachmentsJson)
     }
@@ -207,14 +210,14 @@ fun NoteCard(
                 }
                 Column(
                     modifier = Modifier.padding(
-                        start = 14.dp,
-                        end = 14.dp,
+                        start = innerPad,
+                        end = innerPad,
                         top = when {
-                            coverMedia != null -> 10.dp
-                            note.washiTape > 0 -> 20.dp
-                            else -> 14.dp
+                            coverMedia != null -> (innerPad - 4.dp).coerceAtLeast(6.dp)
+                            note.washiTape > 0 -> innerPad + 6.dp
+                            else -> innerPad
                         },
-                        bottom = 14.dp,
+                        bottom = innerPad,
                     ),
                 ) {
             // Header: tiêu đề + icon trạng thái nhỏ gọn

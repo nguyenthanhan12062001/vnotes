@@ -103,4 +103,116 @@
     <string name="about_developer_name">Nguyen Thanh An</string>
     <string name="about_section_legal">Legal</string>
     <string name="about_legal_text">Provided as is, without warranty. You own your data: it stays on this device unless you export it.</string>
+
+    <string name="settings_export_success_encrypted_skipped">Exported %1$d notes to an encrypted file. Skipped %2$d locked notes.</string>
+
+    <string name="settings_insights_title">Writing insights &amp; storage</string>
+    <string name="settings_insights_notes">Notes</string>
+    <string name="settings_insights_words">Total words</string>
+    <string name="settings_insights_checklist">Tasks done</string>
+    <string name="settings_insights_streak">Streak</string>
+    <string name="settings_insights_streak_days">%1$d days</string>
+    <string name="settings_storage_used">Attachments disk usage: %1$s</string>
+    <string name="settings_storage_orphans">%1$d unused file(s) • %2$s</string>
+    <string name="settings_storage_clean">No unused attachment files</string>
+    <string name="settings_storage_clean_btn">Clean up</string>
+    <string name="settings_storage_cleaned_msg">Freed %1$s by removing unused files.</string>
+
+    <string name="settings_trash_purge_title">Auto-purge trash</string>
+    <string name="settings_trash_purge_desc">Automatically delete trashed notes older than:</string>
+    <string name="settings_trash_purge_off">Off</string>
+    <string name="settings_trash_purge_days">%1$d d</string>
+
+    <string name="settings_app_pin_title">Fallback PIN</string>
+    <string name="settings_app_pin_desc">Optional 4–12 digit PIN used if biometric unlock is unavailable</string>
+    <string name="settings_app_pin_set">Set PIN</string>
+    <string name="settings_app_pin_change">Change PIN</string>
+    <string name="settings_app_pin_remove">Remove</string>
+    <string name="settings_app_pin_label">PIN (4–12 digits)</string>
+    <string name="settings_app_pin_error">PIN must be 4 to 12 digits.</string>
+    <string name="settings_app_pin_saved">Fallback PIN saved.</string>
+    <string name="settings_app_pin_removed">Fallback PIN removed.</string>
+
+    <string name="settings_backup_zip_desc">Full backup (.vnotes ZIP) includes images, drawings, voice memos, notebook covers, and templates. Locked notes are always skipped.</string>
+    <string name="settings_backup_zip_export">Full Backup (.vnotes)</string>
+    <string name="settings_backup_zip_import">Restore Backup</string>
+    <string name="settings_backup_conflict_label">If duplicate notes exist</string>
+    <string name="settings_conflict_keep_both">Keep both</string>
+    <string name="settings_conflict_skip">Skip</string>
+    <string name="settings_conflict_update">Update newer</string>
+    <string name="settings_import_summary_full">Imported %1$d notes (skipped %2$d, updated %3$d).</string>
+
+    <string name="settings_auto_backup_title">Local auto-backup folder</string>
+    <string name="settings_auto_backup_desc">Daily encrypted-free ZIP snapshot saved directly to a folder you pick on this device (no cloud).</string>
+    <string name="settings_auto_backup_pick">Choose folder</string>
+    <string name="settings_auto_backup_clear">Disable</string>
+    <string name="settings_auto_backup_now">Back up now</string>
+    <string name="settings_auto_backup_last">Last backup: %1$s</string>
+    <string name="settings_auto_backup_never">Not backed up yet</string>
+    <string name="settings_auto_backup_success">Auto-backup saved (%1$d notes).</string>
+    <string name="settings_auto_backup_failed">Could not save auto-backup to the selected folder.</string>
+
+    <string name="settings_theme_amoled">AMOLED Pure Black</string>
+    <string name="settings_theme_sepia">Sepia Paper</string>
+    <string name="settings_paper_kraft">Kraft</string>
+    <string name="settings_paper_vintage">Vintage</string>
+    <string name="settings_paper_blueprint">Blueprint</string>
+
+    <string name="settings_section_layout_extras">Cards &amp; Dashboard</string>
+    <string name="settings_card_density_label">Card density</string>
+    <string name="settings_density_compact">Compact</string>
+    <string name="settings_density_comfortable">Balanced</string>
+    <string name="settings_density_spacious">Spacious</string>
+    <string name="settings_card_corner_label">Card corner style</string>
+    <string name="settings_corner_subtle">Subtle</string>
+    <string name="settings_corner_rounded">Rounded</string>
+    <string name="settings_corner_soft">Soft</string>
+    <string name="settings_show_dashboard_title">Show Bento dashboard</string>
+    <string name="settings_show_dashboard_desc">Display continue editing, streak &amp; reminders at top of home</string>
+
+    <string name="settings_group_personalize">Personalization</string>
+    <string name="settings_group_security_data">Security &amp; data</string>
+    <string name="settings_group_info">Information</string>
+
+    <string name="settings_nav_appearance">Appearance &amp; colors</string>
+    <string name="settings_nav_layout">Style &amp; layout</string>
+    <string name="settings_nav_font">Default font</string>
+    <string name="settings_nav_backup">Backup &amp; restore</string>
+    <string name="settings_nav_storage">Storage &amp; insights</string>
+    <string name="settings_nav_privacy_summary">100% offline • No tracking</string>
+
+    <string name="settings_page_theme_mode">Color mode</string>
+    <string name="settings_theme_short_system">System</string>
+    <string name="settings_theme_short_light">Light</string>
+    <string name="settings_theme_short_dark">Dark</string>
+    <string name="settings_theme_short_amoled">AMOLED</string>
+    <string name="settings_theme_short_sepia">Sepia</string>
+
+    <string name="settings_style_short_modern">Modern</string>
+    <string name="settings_style_short_modern_sub">Clean flat cards</string>
+    <string name="settings_style_short_notebook">Notebook</string>
+    <string name="settings_style_short_notebook_sub">Real paper feel</string>
+
+    <string name="settings_dock_short_classic">Classic bar</string>
+    <string name="settings_dock_short_classic_sub">Flat bar + single button</string>
+    <string name="settings_dock_short_floating">Floating dock</string>
+    <string name="settings_dock_short_floating_sub">Pill + speed dial</string>
+
+    <string name="settings_security_status_on">Protection active</string>
+    <string name="settings_security_status_off">App lock is off</string>
+    <string name="settings_security_status_on_desc">VNotes requires unlock when opened</string>
+    <string name="settings_security_status_off_desc">Turn on app lock or add a fallback PIN</string>
+    <string name="settings_security_pin_set_badge">PIN set</string>
+    <string name="settings_security_pin_none">Not set</string>
+    <string name="settings_security_lock_on">On</string>
+    <string name="settings_security_lock_off">Off</string>
+
+    <string name="settings_backup_summary_auto">Auto-backup active</string>
+    <string name="settings_backup_summary_manual">Manual ZIP / JSON</string>
+    <string name="settings_json_section_title">Plain JSON export / import</string>
+    <string name="settings_storage_summary_clean">%1$s used • Clean</string>
+    <string name="settings_storage_summary_orphans">%1$s used • %2$d unused</string>
+    <string name="settings_language_picker_title">Choose language</string>
+    <string name="settings_privacy_dialog_title">Offline privacy</string>
+    <string name="settings_privacy_close">Got it</string>
 </resources>

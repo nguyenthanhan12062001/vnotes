@@ -23,6 +23,7 @@ object NoteExportFormatter {
             }
         } else if (richDoc.text.isNotEmpty()) {
             val lines = richDoc.text.split("\n")
+            var lineOffset = 0
             lines.forEachIndexed { idx, line ->
                 val pStyle = richDoc.paragraphStyleAt(idx)
                 val prefix = when (pStyle.blockType) {
@@ -45,9 +46,15 @@ object NoteExportFormatter {
                 if (pStyle.blockType == RichBlockType.DIVIDER) {
                     append("---")
                 } else {
-                    append(indent).append(prefix).append(line)
+                    val renderedLine = if (pStyle.blockType == RichBlockType.CODE_BLOCK) {
+                        line
+                    } else {
+                        renderInlineMarkdown(line, lineOffset, richDoc.spans)
+                    }
+                    append(indent).append(prefix).append(renderedLine)
                 }
                 if (idx < lines.lastIndex) append('\n')
+                lineOffset += line.length + 1
             }
             append('\n')
         }
@@ -91,4 +98,60 @@ object NoteExportFormatter {
             }
         }
     }.trimEnd()
+
+    /** Renders inline rich spans (bold, italic, strike, code, highlight) inside a single line. */
+    private fun renderInlineMarkdown(
+        line: String,
+        lineOffset: Int,
+        spans: List<RichSpanStyle>,
+    ): String {
+        if (line.isEmpty() || spans.isEmpty()) return line
+        val lineEnd = lineOffset + line.length
+        val overlapping = spans
+            .filter { it.start < lineEnd && it.end > lineOffset }
+            .sortedBy { it.start }
+        if (overlapping.isEmpty()) return line
+
+        val boundaries = sortedSetOf(0, line.length)
+        for (span in overlapping) {
+            boundaries.add((span.start - lineOffset).coerceIn(0, line.length))
+            boundaries.add((span.end - lineOffset).coerceIn(0, line.length))
+        }
+        val pts = boundaries.toList()
+        return buildString(line.length + overlapping.size * 6) {
+            for (i in 0 until pts.size - 1) {
+                val segStart = pts[i]
+                val segEnd = pts[i + 1]
+                if (segEnd <= segStart) continue
+                val chunk = line.substring(segStart, segEnd)
+                val docStart = lineOffset + segStart
+                val docEnd = lineOffset + segEnd
+                val active = overlapping.filter { it.start <= docStart && it.end >= docEnd }
+                if (active.isEmpty() || chunk.isBlank()) {
+                    append(chunk)
+                    continue
+                }
+                val isCode = active.any { it.code }
+                val isBold = active.any { it.bold }
+                val isItalic = active.any { it.italic }
+                val isStrike = active.any { it.strikethrough }
+                val isHighlight = active.any { it.highlightColor > 0 }
+                val prefix = buildString {
+                    if (isHighlight) append("==")
+                    if (isStrike) append("~~")
+                    if (isBold) append("**")
+                    if (isItalic) append("*")
+                    if (isCode) append("`")
+                }
+                val suffix = buildString {
+                    if (isCode) append("`")
+                    if (isItalic) append("*")
+                    if (isBold) append("**")
+                    if (isStrike) append("~~")
+                    if (isHighlight) append("==")
+                }
+                append(prefix).append(chunk).append(suffix)
+            }
+        }
+    }
 }

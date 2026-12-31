@@ -80,6 +80,9 @@ interface NoteTemplateDao {
     @Query("SELECT * FROM note_templates ORDER BY createdAt DESC")
     fun observeAll(): Flow<List<NoteTemplateEntity>>
 
+    @Query("SELECT * FROM note_templates ORDER BY createdAt DESC")
+    suspend fun getAll(): List<NoteTemplateEntity>
+
     @Query("SELECT * FROM note_templates WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): NoteTemplateEntity?
 
@@ -105,6 +108,9 @@ interface NotebookDao {
 
     @Query("SELECT * FROM notebooks ORDER BY name COLLATE NOCASE ASC")
     fun observeAll(): Flow<List<NotebookEntity>>
+
+    @Query("SELECT * FROM notebooks ORDER BY name COLLATE NOCASE ASC")
+    suspend fun getAll(): List<NotebookEntity>
 
     @Insert(onConflict = androidx.room.OnConflictStrategy.REPLACE)
     suspend fun upsert(notebook: NotebookEntity)

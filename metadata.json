@@ -1,0 +1,6 @@
+{
+  "name": "VNotes",
+  "description": "A powerful and secure notes application with rich text, markdown, encryption, widgets, and reminders.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

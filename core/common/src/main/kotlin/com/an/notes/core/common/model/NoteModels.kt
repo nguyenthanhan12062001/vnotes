@@ -76,6 +76,30 @@ data class SecretContent(
     val body: String = "",
     val checklist: List<ChecklistItem> = emptyList(),
     val tables: List<NoteTable> = emptyList(),
+    val attachments: List<NoteAttachment> = emptyList(),
+)
+
+/** Bìa sổ tay tuỳ chỉnh lưu trong file backup. */
+@Serializable
+data class ExportNotebookCover(
+    val name: String,
+    val coverColor: Int = 0,
+    val coverStyle: String = "LEATHER",
+    val spineLabel: String = "",
+)
+
+/** Mẫu ghi chú người dùng lưu trong file backup. */
+@Serializable
+data class ExportTemplate(
+    val name: String,
+    val title: String = "",
+    val body: String = "",
+    val type: String = "text",
+    val checklist: List<ChecklistItem> = emptyList(),
+    val tables: List<NoteTable> = emptyList(),
+    val color: Int = 0,
+    val fontKey: String = "",
+    val createdAt: Long = 0L,
 )
 
 /**
@@ -91,6 +115,7 @@ data class ExportBackupNote(
     val type: String = "text",
     val checklist: List<ChecklistItem> = emptyList(),
     val tables: List<NoteTable> = emptyList(),
+    val attachments: List<NoteAttachment> = emptyList(),
     val color: Int = 0,
     val fontKey: String = "",
     val notebook: String = "",
@@ -112,15 +137,19 @@ data class ExportPayload(
     val exportedAt: Long = 0L,
     val app: String = APP_ID,
     val notes: List<ExportBackupNote> = emptyList(),
+    val notebooks: List<ExportNotebookCover> = emptyList(),
+    val templates: List<ExportTemplate> = emptyList(),
 ) {
     companion object {
         const val PAYLOAD_VERSION = 1
+        const val ZIP_PAYLOAD_VERSION = 2
 
         /** Định danh app ghi vào file; đổi tên app thì phải chấp nhận cả giá trị cũ. */
         const val APP_ID = "com.an.notes"
 
         /** Giới hạn cứng cho file import để chống payload khổng lồ (DoS). */
         const val MAX_IMPORT_BYTES = 5 * 1024 * 1024
+        const val MAX_ZIP_IMPORT_BYTES = 64 * 1024 * 1024
         const val MAX_IMPORT_NOTES = 5_000
     }
 }

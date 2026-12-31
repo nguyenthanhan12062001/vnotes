@@ -92,4 +92,69 @@
     <string name="notebook_style_linen">Linen</string>
     <string name="notebook_style_kraft">Kraft</string>
     <string name="notebook_style_marble">Marble</string>
+
+    <string name="notes_cd_graph">Open note knowledge graph</string>
+    <string name="notes_graph_title">Knowledge Graph</string>
+    <string name="notes_graph_stats">%1$d notes • %2$d links</string>
+    <string name="notes_graph_reset">Reset view</string>
+    <string name="notes_graph_empty">Create notes and connect them with [[Note title]] to see your knowledge graph.</string>
+    <string name="notes_graph_hint">Tip: Type [[Note title]] inside any note to draw links between ideas.</string>
+    <string name="notes_graph_untitled">Untitled note</string>
+    <string name="notes_graph_connections">%1$d connection(s)</string>
+    <string name="notes_graph_open">Open</string>
+
+    <string name="drawer_brand_title">VNotes</string>
+    <string name="drawer_brand_subtitle">%1$d notes</string>
+    <string name="drawer_section_filters">Library</string>
+    <string name="drawer_section_tags">Tags</string>
+    <string name="drawer_section_shortcuts">Shortcuts</string>
+    <string name="drawer_trash">Trash</string>
+    <string name="drawer_settings">Settings</string>
+    <string name="notes_cd_menu">Open navigation drawer</string>
+
+    <string name="dashboard_continue">Continue editing</string>
+    <string name="dashboard_start_hint">Create your first note</string>
+    <string name="dashboard_streak_days">%1$d d</string>
+    <string name="dashboard_streak_label">Writing streak</string>
+    <string name="dashboard_checklist_progress">Tasks %1$d/%2$d</string>
+
+    <string name="cmd_palette_title">Command Palette</string>
+    <string name="cmd_palette_hint">Search notes, notebooks, tags, actions…</string>
+    <string name="cmd_cat_actions">Action</string>
+    <string name="cmd_cat_notes">Note</string>
+    <string name="cmd_cat_notebooks">Notebook</string>
+    <string name="cmd_cat_tags">Tag</string>
+    <string name="cmd_cat_templates">Template</string>
+    <string name="cmd_action_cycle_view">Switch view mode (Grid/List/Kanban/Timeline)</string>
+    <string name="cmd_action_toggle_theme">Toggle theme mode</string>
+
+    <string name="view_mode_grid">Grid</string>
+    <string name="view_mode_list">List</string>
+    <string name="view_mode_kanban">Kanban</string>
+    <string name="view_mode_timeline">Timeline</string>
+
+    <string name="kanban_group_notebook">By Notebook</string>
+    <string name="kanban_group_status">By Checklist Status</string>
+    <string name="kanban_no_notebook">Inbox</string>
+    <string name="kanban_status_todo">To do</string>
+    <string name="kanban_status_progress">In progress</string>
+    <string name="kanban_status_done">Done</string>
+    <string name="kanban_move_column">Move to…</string>
+    <string name="kanban_empty_column">No notes</string>
+
+    <string name="timeline_empty">No notes to display on timeline</string>
+    <string name="timeline_month_count">%1$d notes</string>
+
+    <string name="swipe_pin_label">Pin</string>
+    <string name="swipe_unpin_label">Unpin</string>
+    <string name="swipe_archive_label">Archive</string>
+    <string name="swipe_trash_label">Trash</string>
+    <string name="swipe_snackbar_archived">Moved to Archive</string>
+    <string name="swipe_snackbar_trashed">Moved to Trash</string>
+    <string name="swipe_undo">Undo</string>
+
+    <string name="pinned_reorder_title">Reorder pinned notes</string>
+    <string name="pinned_reorder_hint">Long-press and drag handles to change order</string>
+    <string name="pinned_reorder_cd">Reorder pinned notes</string>
+    <string name="pinned_reorder_done">Done</string>
 </resources>

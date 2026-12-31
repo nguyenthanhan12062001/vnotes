@@ -231,6 +231,15 @@ fun DrawScope.drawNotebookAlignedLines(
                 }
             }
         }
+        PaperPattern.KRAFT, PaperPattern.VINTAGE, PaperPattern.BLUEPRINT -> {
+            drawSpecialPaperTexture(
+                pattern = pattern,
+                darkTheme = darkTheme,
+                stepPx = step,
+                startY = 0f,
+                compactPreview = false,
+            )
+        }
         PaperPattern.BLANK -> Unit
     }
 }
@@ -303,6 +312,15 @@ fun Modifier.notebookPaper(
                 y += dotStep
             }
         }
+        PaperPattern.KRAFT, PaperPattern.VINTAGE, PaperPattern.BLUEPRINT -> {
+            drawSpecialPaperTexture(
+                pattern = pattern,
+                darkTheme = darkTheme,
+                stepPx = stepPx,
+                startY = startY,
+                compactPreview = lineSpacingDp < 16.dp,
+            )
+        }
         PaperPattern.BLANK -> Unit
     }
 
@@ -321,7 +339,8 @@ fun PaperPatternPreview(
     darkTheme: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val bg = if (darkTheme) Color(0xFF211D17) else Color(0xFFFAF3E0)
+    val bg = specialPaperBackground(pattern, darkTheme)
+        ?: if (darkTheme) Color(0xFF211D17) else Color(0xFFFAF3E0)
     Surface(
         modifier = modifier
             .height(54.dp)

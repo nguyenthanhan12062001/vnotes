@@ -302,14 +302,14 @@ private fun FontRibbonTab(
             active = currentParagraph.blockType == RichBlockType.H3 && typingStyle.italic,
         ) { onApplyPreset(RichBlockType.H3, 1f, false, true, 11) }
         StyleGalleryCard(
-            title = "Heading 1",
+            title = stringResource(R.string.slash_h1),
             sampleSize = 17f,
             weight = FontWeight.Bold,
             textColor = richTextColor(8),
             active = currentParagraph.blockType == RichBlockType.H1 && typingStyle.textColor == 8,
         ) { onApplyPreset(RichBlockType.H1, 1f, true, false, 8) }
         StyleGalleryCard(
-            title = "Heading 2",
+            title = stringResource(R.string.slash_h2),
             sampleSize = 16f,
             weight = FontWeight.Bold,
             textColor = richTextColor(7),
@@ -684,13 +684,9 @@ private fun InsertRibbonTab(
 
     SectionLabel(stringResource(R.string.editor_insert_templates))
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        val meetingTemplate = remember(dateStr) {
-            "\nBiên bản họp — $dateStr\n• Thành phần: \n• Nội dung chính: \n• Việc cần làm tiếp theo:\n  - \n"
-        }
-        val dailyTemplate = remember(dateStr) {
-            "\nKế hoạch ngày $dateStr\nƯu tiên hàng đầu:\n1. \n2. \n3. \nGhi chú cuối ngày:\n"
-        }
-        val tableTemplate = "\n| Cột 1 | Cột 2 | Cột 3 |\n| --- | --- | --- |\n| ... | ... | ... |\n| ... | ... | ... |\n"
+        val meetingTemplate = stringResource(R.string.editor_template_meeting_body, dateStr)
+        val dailyTemplate = stringResource(R.string.editor_template_daily_body, dateStr)
+        val tableTemplate = stringResource(R.string.editor_template_table_body)
 
         TemplateRow(Icons.Default.Description, stringResource(R.string.editor_template_meeting)) { onInsertSnippet(meetingTemplate) }
         TemplateRow(Icons.Default.EventNote, stringResource(R.string.editor_template_daily)) { onInsertSnippet(dailyTemplate) }

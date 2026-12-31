@@ -23,8 +23,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.an.notes.core.common.settings.AccentTheme
 import com.an.notes.core.common.settings.AppStyle
+import com.an.notes.core.common.settings.CardCornerStyle
+import com.an.notes.core.common.settings.CardDensity
 import com.an.notes.core.common.settings.NoteFont
 import com.an.notes.core.common.settings.PaperPattern
+import com.an.notes.core.common.settings.ThemeMode
 import com.an.notes.core.ui.locale.LocalHostActivity
 
 /** Trạng thái dark theme thực tế do app chọn (không phụ thuộc mù vào system). */
@@ -441,13 +444,16 @@ fun resolveNotesColorScheme(
     appStyle: AppStyle,
     accentTheme: AccentTheme = AccentTheme.DEFAULT,
     dynamicScheme: ColorScheme? = null,
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
 ): ColorScheme {
     val base = when {
+        themeMode == ThemeMode.AMOLED -> AmoledDarkColors
+        themeMode == ThemeMode.SEPIA -> SepiaLightColors
         appStyle == AppStyle.NOTEBOOK -> if (darkTheme) NotebookDarkColors else NotebookLightColors
         darkTheme -> DarkColors
         else -> LightColors
     }
-    if (dynamicScheme != null) {
+    if (dynamicScheme != null && themeMode != ThemeMode.AMOLED && themeMode != ThemeMode.SEPIA) {
         return if (appStyle == AppStyle.NOTEBOOK) {
             base.copy(
                 primary = dynamicScheme.primary,
@@ -496,35 +502,50 @@ fun NotesTheme(
     appStyle: AppStyle = AppStyle.MODERN,
     paperPattern: PaperPattern = PaperPattern.RULED,
     accentTheme: AccentTheme = AccentTheme.DEFAULT,
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    cardDensity: CardDensity = CardDensity.COMFORTABLE,
+    cardCornerStyle: CardCornerStyle = CardCornerStyle.ROUNDED,
     content: @Composable () -> Unit,
 ) {
+    val effectiveDark = when (themeMode) {
+        ThemeMode.AMOLED -> true
+        ThemeMode.SEPIA -> false
+        else -> darkTheme
+    }
     val context = LocalContext.current
     val hostActivity = LocalHostActivity.current
-    val dynamicSupported = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val dynamicSupported = dynamicColor &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        themeMode != ThemeMode.AMOLED &&
+        themeMode != ThemeMode.SEPIA
     val dynamicScheme: ColorScheme? = if (dynamicSupported) {
         val dynamicContext = hostActivity ?: context.applicationContext ?: context
-        if (darkTheme) dynamicDarkColorScheme(dynamicContext) else dynamicLightColorScheme(dynamicContext)
+        if (effectiveDark) dynamicDarkColorScheme(dynamicContext) else dynamicLightColorScheme(dynamicContext)
     } else {
         null
     }
 
     val colorScheme = resolveNotesColorScheme(
-        darkTheme = darkTheme,
+        darkTheme = effectiveDark,
         appStyle = appStyle,
         accentTheme = accentTheme,
         dynamicScheme = dynamicScheme,
+        themeMode = themeMode,
     )
     val bodyFamily = AppFonts.fontFamily(defaultFont)
     val displayFamily = if (appStyle == AppStyle.NOTEBOOK) AppFonts.Lora else AppFonts.PlusJakartaSans
     val typography = buildTypography(base = bodyFamily, display = displayFamily)
 
     CompositionLocalProvider(
-        LocalIsDarkTheme provides darkTheme,
+        LocalIsDarkTheme provides effectiveDark,
         LocalDynamicColor provides dynamicSupported,
         LocalDefaultNoteFont provides defaultFont,
         LocalAppStyle provides appStyle,
         LocalPaperPattern provides paperPattern,
         LocalAccentTheme provides accentTheme,
+        LocalThemeMode provides themeMode,
+        LocalCardDensity provides cardDensity,
+        LocalCardCornerStyle provides cardCornerStyle,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

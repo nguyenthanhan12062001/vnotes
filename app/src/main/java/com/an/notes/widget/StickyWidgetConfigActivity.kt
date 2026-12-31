@@ -1,6 +1,7 @@
 package com.an.notes.widget
 
 import android.appwidget.AppWidgetManager
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -40,11 +41,23 @@ import com.an.notes.NotesApp
 import com.an.notes.R
 import com.an.notes.core.common.rich.RichDocumentCodec
 import com.an.notes.core.data.db.NoteEntity
+import com.an.notes.core.common.settings.AppLanguage
+import com.an.notes.core.ui.locale.AppLocale
 import com.an.notes.core.ui.locale.ProvideAppLocale
 import com.an.notes.core.ui.theme.NotesTheme
 
 /** Màn hình chọn ghi chú để ghim lên widget giấy nhớ. Chỉ liệt kê ghi chú chưa khoá. */
 class StickyWidgetConfigActivity : ComponentActivity() {
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase)
+        runCatching {
+            val saved = newBase.getSharedPreferences("vnotes_settings", Context.MODE_PRIVATE)
+                .getString("app_language", null)
+            val lang = AppLanguage.fromName(saved)
+            AppLocale.overrideConfigurationFor(newBase, lang)?.let { applyOverrideConfiguration(it) }
+        }
+    }
 
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {

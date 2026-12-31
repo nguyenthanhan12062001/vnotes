@@ -21,6 +21,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.an.notes.core.ui.locale.LocalAppLanguage
+import com.an.notes.core.ui.locale.ProvideAppLocale
 
 /** Nhãn hiển thị của từng kiểu sắp xếp (resource id, dịch theo ngôn ngữ đang chọn). */
 fun SortMode.labelRes(): Int = when (this) {
@@ -38,6 +40,9 @@ fun SortIconButton(
     modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val appLanguage = LocalAppLanguage.current
+    val sortCd = stringResource(R.string.notes_cd_sort)
+    val sortEntries = SortMode.entries.map { mode -> mode to stringResource(mode.labelRes()) }
 
     Box(modifier = modifier) {
         IconButton(
@@ -46,7 +51,7 @@ fun SortIconButton(
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.Sort,
-                contentDescription = stringResource(R.string.notes_cd_sort),
+                contentDescription = sortCd,
                 tint = if (current != SortMode.UPDATED_DESC) {
                     MaterialTheme.colorScheme.primary
                 } else {
@@ -56,33 +61,35 @@ fun SortIconButton(
             )
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            SortMode.entries.forEach { mode ->
-                val isSelected = mode == current
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = stringResource(mode.labelRes()),
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                        )
-                    },
-                    trailingIcon = if (isSelected) {
-                        {
-                            Icon(
-                                imageVector = Icons.Default.Check,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(18.dp),
+            ProvideAppLocale(language = appLanguage) {
+                sortEntries.forEach { (mode, label) ->
+                    val isSelected = mode == current
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = label,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                             )
-                        }
-                    } else {
-                        null
-                    },
-                    onClick = {
-                        expanded = false
-                        onSelect(mode)
-                    },
-                )
+                        },
+                        trailingIcon = if (isSelected) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        onClick = {
+                            expanded = false
+                            onSelect(mode)
+                        },
+                    )
+                }
             }
         }
     }

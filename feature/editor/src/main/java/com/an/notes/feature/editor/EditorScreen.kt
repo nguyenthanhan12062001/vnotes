@@ -1,8 +1,12 @@
 package com.an.notes.feature.editor
 
 import android.Manifest
+import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -15,9 +19,14 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.an.notes.core.common.rich.NoteExportFormatter
 import com.an.notes.core.common.settings.AppStyle
@@ -45,6 +54,7 @@ import com.an.notes.core.ui.theme.PaperSoundEffect
 import com.an.notes.core.ui.theme.WashiTapeStrip
 import com.an.notes.core.ui.theme.bookmarkRibbonColor
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.filled.FolderOpen
@@ -170,6 +180,9 @@ fun EditorScreen(
     onCreateLinkedNote: (String) -> Unit = {},
     pageFlipSoundEnabled: Boolean = false,
     showBackButton: Boolean = true,
+    initialScrollPx: Int = 0,
+    onSaveScrollPosition: (Long, Int) -> Unit = { _, _ -> },
+    onRegisterSaveAction: ((() -> Unit) -> Unit)? = null,
 ) {
     val state = vm.state
     val context = LocalContext.current
@@ -216,6 +229,7 @@ fun EditorScreen(
     var showDecorateSheet by remember { mutableStateOf(false) }
     var showOutlineLinksSheet by remember { mutableStateOf(false) }
     var zenMode by remember { mutableStateOf(false) }
+    var showBookReader by remember { mutableStateOf(false) }
     var isRecordingAudio by remember { mutableStateOf(false) }
     var showFindBar by remember { mutableStateOf(false) }
     var showReplaceField by remember { mutableStateOf(false) }
@@ -223,6 +237,82 @@ fun EditorScreen(
     var replaceText by remember { mutableStateOf("") }
     var activeMatchIdx by remember { mutableIntStateOf(0) }
     var authError by remember { mutableStateOf<String?>(null) }
+    var mediaRevision by remember { mutableIntStateOf(0) }
+
+    val scrollState = rememberScrollState()
+    var scrollRestored by remember(state.id) { mutableStateOf(false) }
+    val latestState by rememberUpdatedState(state)
+    val latestSaveScroll by rememberUpdatedState(onSaveScrollPosition)
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    // Lưu tham chiếu hàm lưu để tablet split-pane chủ động lưu trước khi đổi ghi chú.
+    DisposableEffect(vm, onRegisterSaveAction) {
+        val action: () -> Unit = {
+            if (vm.state.loaded && !vm.state.contentHidden) {
+                vm.save()
+                if (vm.state.id > 0L) latestSaveScroll(vm.state.id, scrollState.value)
+            }
+        }
+        onRegisterSaveAction?.invoke(action)
+        onDispose {
+            if (vm.state.id > 0L) latestSaveScroll(vm.state.id, scrollState.value)
+        }
+    }
+
+    // Lưu tự động khi ứng dụng chuyển xuống nền (ON_STOP).
+    DisposableEffect(lifecycleOwner, vm) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && vm.state.loaded && !vm.state.contentHidden) {
+                vm.save()
+                if (vm.state.id > 0L) latestSaveScroll(vm.state.id, scrollState.value)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Khôi phục vị trí cuộn đã đọc cho ghi chú dài.
+    LaunchedEffect(state.loaded, state.id, initialScrollPx) {
+        if (state.loaded && !state.contentHidden && !scrollRestored && initialScrollPx > 0) {
+            scrollState.scrollTo(initialScrollPx)
+            scrollRestored = true
+        }
+    }
+
+    // Debounce tự lưu 1.5s sau khi người dùng dừng sửa.
+    var autoSaveArmed by remember(vm) { mutableStateOf(false) }
+    LaunchedEffect(
+        state.loaded,
+        state.contentHidden,
+        state.title,
+        state.richDoc,
+        state.items,
+        state.tables,
+        state.attachments,
+        state.color,
+        state.fontKey,
+        state.notebook,
+        state.bookmarkColor,
+        state.washiTape,
+        state.sticker,
+        state.tags,
+        state.pinned,
+        state.favorite,
+        state.archived,
+        state.type,
+        state.reminderAt,
+        state.reminderRepeat,
+    ) {
+        if (!state.loaded || state.contentHidden) return@LaunchedEffect
+        if (!autoSaveArmed) {
+            autoSaveArmed = true
+            return@LaunchedEffect
+        }
+        delay(1_500L)
+        if (latestState.loaded && !latestState.contentHidden) {
+            vm.save()
+        }
+    }
 
     val voiceRecorder = remember(context) { VoiceRecorderController(context) }
     DisposableEffect(Unit) {
@@ -375,6 +465,49 @@ fun EditorScreen(
         }
     }
 
+    val dictationPrompt = stringResource(R.string.editor_dictation_prompt)
+    val dictationUnavailable = stringResource(R.string.editor_dictation_unavailable)
+    val dictationInserted = stringResource(R.string.editor_dictation_inserted)
+    val dictationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            val text = matches?.firstOrNull()?.trim().orEmpty()
+            if (text.isNotEmpty() && !state.contentHidden && !state.isChecklist) {
+                val snippet = if (bodyField.selection.start > 0 &&
+                    bodyField.text.getOrNull(bodyField.selection.start - 1)?.isWhitespace() == false
+                ) {
+                    " $text"
+                } else {
+                    text
+                }
+                val res = vm.insertSnippet(snippet, bodyField.selection.start, bodyField.selection.end)
+                bodyField = TextFieldValue(
+                    text = res.document.text,
+                    selection = TextRange(res.selStart, res.selEnd),
+                )
+                Toast.makeText(context, dictationInserted, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun startOfflineDictation() {
+        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+            Toast.makeText(context, dictationUnavailable, Toast.LENGTH_LONG).show()
+            return
+        }
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, locale.toLanguageTag())
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, dictationPrompt)
+        }
+        runCatching { dictationLauncher.launch(intent) }.onFailure {
+            Toast.makeText(context, dictationUnavailable, Toast.LENGTH_LONG).show()
+        }
+    }
+
     LaunchedEffect(initialStartAudio) {
         if (initialStartAudio && !state.contentHidden && !isRecordingAudio) {
             startAudioRecording()
@@ -432,7 +565,14 @@ fun EditorScreen(
             activity = act,
             title = unlockTitle,
             subtitle = unlockSubtitle,
-            onSuccess = { vm.unlockNote() },
+            onSuccess = {
+                vm.unlockNote { files ->
+                    scope.launch(Dispatchers.IO) {
+                        AttachmentStorage.decryptFilesInPlace(context, files, vm.cryptoManager)
+                        withContext(Dispatchers.Main) { mediaRevision++ }
+                    }
+                }
+            },
             onUnavailable = { authError = authUnavailable },
             onError = { authError = it },
         )
@@ -490,7 +630,11 @@ fun EditorScreen(
                             onAddReminder = { showReminderDialog = true },
                             onLock = {
                                 if (BiometricGate.isAvailable(context)) {
-                                    vm.lockNote()
+                                    vm.lockNote { files ->
+                                        scope.launch(Dispatchers.IO) {
+                                            AttachmentStorage.encryptFilesInPlace(context, files, vm.cryptoManager)
+                                        }
+                                    }
                                 } else {
                                     Toast.makeText(context, needLockScreen, Toast.LENGTH_LONG).show()
                                 }
@@ -513,6 +657,7 @@ fun EditorScreen(
                                 showDrawingDialog = true
                             },
                             onRecordAudio = { startAudioRecording() },
+                            onDictate = { startOfflineDictation() },
                             onInsertTable = { vm.addTable() },
                             onOpenHistory = { showHistorySheet = true },
                             onExport = { showExportSheet = true },
@@ -520,6 +665,7 @@ fun EditorScreen(
                             onDecorate = { showDecorateSheet = true },
                             onOpenOutlineLinks = { showOutlineLinksSheet = true },
                             onToggleZen = { zenMode = true },
+                            onOpenReader = { showBookReader = true },
                         )
                     },
                 )
@@ -578,6 +724,49 @@ fun EditorScreen(
                         .fillMaxWidth()
                         .imePadding(),
                 ) {
+                    val slashTrigger = remember(bodyField.text, bodyField.selection.start) {
+                        detectSlashTrigger(bodyField.text, bodyField.selection.start)
+                    }
+                    AnimatedVisibility(
+                        visible = slashTrigger != null,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut(),
+                    ) {
+                        if (slashTrigger != null) {
+                            SlashCommandMenu(
+                                trigger = slashTrigger,
+                                onSelect = { cmd ->
+                                    val cleared = vm.replaceMatch(slashTrigger.startIndex until slashTrigger.endIndex, "")
+                                    applyEditResult(cleared)
+                                    val pos = cleared.selStart
+                                    when (cmd) {
+                                        SlashCommand.H1 -> vm.toggleBlockType(RichBlockType.H1, pos, pos)
+                                        SlashCommand.H2 -> vm.toggleBlockType(RichBlockType.H2, pos, pos)
+                                        SlashCommand.QUOTE -> vm.toggleBlockType(RichBlockType.QUOTE, pos, pos)
+                                        SlashCommand.CALLOUT_NOTE -> vm.toggleBlockType(RichBlockType.CALLOUT_NOTE, pos, pos)
+                                        SlashCommand.CALLOUT_TIP -> vm.toggleBlockType(RichBlockType.CALLOUT_TIP, pos, pos)
+                                        SlashCommand.BULLET -> vm.toggleBlockType(RichBlockType.BULLET, pos, pos)
+                                        SlashCommand.NUMBERED -> vm.toggleBlockType(RichBlockType.NUMBERED, pos, pos)
+                                        SlashCommand.CHECKLIST -> vm.setType(NoteEntity.TYPE_CHECKLIST)
+                                        SlashCommand.DIVIDER -> applyEditResult(vm.insertDivider(pos))
+                                        SlashCommand.TABLE -> vm.addTable()
+                                        SlashCommand.DRAWING -> {
+                                            editingDrawingAttachment = null
+                                            editingDrawingData = null
+                                            showDrawingDialog = true
+                                        }
+                                        SlashCommand.VOICE_MEMO -> startAudioRecording()
+                                        SlashCommand.WIKI_LINK -> {
+                                            val linkRes = vm.insertSnippet("[[]]", pos, pos)
+                                            applyEditResult(linkRes)
+                                            val inside = (pos + 2).coerceIn(0, linkRes.document.text.length)
+                                            bodyField = bodyField.copy(selection = TextRange(inside, inside))
+                                        }
+                                    }
+                                },
+                            )
+                        }
+                    }
                     AnimatedVisibility(
                         visible = activeLinkAtCursor != null,
                         enter = expandVertically() + fadeIn(),
@@ -689,7 +878,7 @@ fun EditorScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(
                     start = if (isNotebookMode) 44.dp else 20.dp,
                     end = 20.dp,
@@ -812,31 +1001,33 @@ fun EditorScreen(
                 )
             }
 
-            AttachmentGallery(
-                attachments = state.attachments,
-                onRemove = { item ->
-                    vm.removeAttachment(item.id)
-                    scope.launch(Dispatchers.IO) { AttachmentStorage.deleteFile(context, item.path) }
-                },
-                onEditDrawing = { item ->
-                    scope.launch {
-                        val loaded = withContext(Dispatchers.IO) {
-                            AttachmentStorage.loadDrawingStrokes(context, item.path)
+            key(mediaRevision) {
+                AttachmentGallery(
+                    attachments = state.attachments,
+                    onRemove = { item ->
+                        vm.removeAttachment(item.id)
+                        scope.launch(Dispatchers.IO) { AttachmentStorage.deleteFile(context, item.path) }
+                    },
+                    onEditDrawing = { item ->
+                        scope.launch {
+                            val loaded = withContext(Dispatchers.IO) {
+                                AttachmentStorage.loadDrawingStrokes(context, item.path)
+                            }
+                            editingDrawingAttachment = item
+                            editingDrawingData = loaded
+                            showDrawingDialog = true
                         }
-                        editingDrawingAttachment = item
-                        editingDrawingData = loaded
-                        showDrawingDialog = true
-                    }
-                },
-            )
+                    },
+                )
 
-            AudioAttachmentList(
-                attachments = state.attachments,
-                onRemove = { item ->
-                    vm.removeAttachment(item.id)
-                    scope.launch(Dispatchers.IO) { AttachmentStorage.deleteFile(context, item.path) }
-                },
-            )
+                AudioAttachmentList(
+                    attachments = state.attachments,
+                    onRemove = { item ->
+                        vm.removeAttachment(item.id)
+                        scope.launch(Dispatchers.IO) { AttachmentStorage.deleteFile(context, item.path) }
+                    },
+                )
+            }
 
             Spacer(Modifier.height(14.dp))
 
@@ -987,8 +1178,13 @@ fun EditorScreen(
                     .padding(end = 24.dp),
             )
         }
-        // Thanh thoát chế độ tập trung Zen
+        // Thanh thoát chế độ tập trung Zen + Đồng hồ Pomodoro nổi kéo thả
         if (zenMode) {
+            ZenFocusTimer(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 14.dp, end = 14.dp),
+            )
             Surface(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -1201,6 +1397,14 @@ fun EditorScreen(
         )
     }
 
+    if (showBookReader) {
+        BookReaderDialog(
+            title = state.title,
+            bodyText = state.richDoc.text.ifBlank { bodyField.text },
+            onDismiss = { showBookReader = false },
+        )
+    }
+
     if (showOutlineLinksSheet) {
         val candidates = remember(allNoteRows) {
             allNoteRows.map { row ->
@@ -1278,6 +1482,8 @@ fun EditorScreen(
                     val file = withContext(Dispatchers.IO) {
                         NoteExporter.exportPdf(
                             context, state.title, state.richDoc, state.isChecklist, state.items, state.tables,
+                            attachments = state.attachments,
+                            noteFont = activeFont,
                         )
                     }
                     if (file != null) NoteExporter.shareFile(context, file, "application/pdf", shareTitle)
@@ -1291,6 +1497,8 @@ fun EditorScreen(
                         NoteExporter.exportPngCard(
                             context, state.title, state.richDoc, state.isChecklist, state.items, state.tables,
                             backgroundColor = cardBgInt, textColor = cardFgInt,
+                            attachments = state.attachments,
+                            noteFont = activeFont,
                         )
                     }
                     if (file != null) NoteExporter.shareFile(context, file, "image/png", shareTitle)

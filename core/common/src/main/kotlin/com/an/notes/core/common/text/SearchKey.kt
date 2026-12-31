@@ -52,9 +52,12 @@ object SearchKey {
         checklistJson: String = "[]",
         tablesJson: String = "[]",
         notebook: String = "",
+        attachmentLabels: List<String> = emptyList(),
+        tags: List<String> = emptyList(),
     ): String {
+        val tagPart = tags.joinToString(" ")
         if (locked) {
-            return normalize("$title $notebook")
+            return normalize("$title $notebook $tagPart")
         }
         val plain = com.an.notes.core.common.rich.RichDocumentCodec.extractPlainText(body)
         val checklistText = if (checklistJson.length > 2) {
@@ -72,7 +75,8 @@ object SearchKey {
         } else {
             ""
         }
-        return normalize("$title $notebook $plain $checklistText $tablesText")
+        val labelPart = attachmentLabels.filter { it.isNotBlank() }.joinToString(" ")
+        return normalize("$title $notebook $tagPart $plain $checklistText $tablesText $labelPart")
     }
 
     fun matches(noteKey: String, normalizedNeedle: String): Boolean =

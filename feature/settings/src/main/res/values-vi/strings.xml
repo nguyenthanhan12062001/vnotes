@@ -102,4 +102,116 @@
     <string name="about_developer_name">Nguyen Thanh An</string>
     <string name="about_section_legal">Pháp lý</string>
     <string name="about_legal_text">Cung cấp nguyên trạng, không kèm bảo hành. Dữ liệu là của bạn: chỉ rời khỏi thiết bị khi bạn tự xuất ra.</string>
+
+    <string name="settings_export_success_encrypted_skipped">Đã xuất %1$d ghi chú vào tệp đã mã hoá. Bỏ qua %2$d ghi chú đang khoá.</string>
+
+    <string name="settings_insights_title">Thống kê viết lách &amp; dung lượng</string>
+    <string name="settings_insights_notes">Ghi chú</string>
+    <string name="settings_insights_words">Tổng số từ</string>
+    <string name="settings_insights_checklist">Việc đã xong</string>
+    <string name="settings_insights_streak">Chuỗi ngày</string>
+    <string name="settings_insights_streak_days">%1$d ngày</string>
+    <string name="settings_storage_used">Dung lượng tệp đính kèm: %1$s</string>
+    <string name="settings_storage_orphans">%1$d tệp dư thừa • %2$s</string>
+    <string name="settings_storage_clean">Không có tệp đính kèm dư thừa</string>
+    <string name="settings_storage_clean_btn">Dọn dẹp</string>
+    <string name="settings_storage_cleaned_msg">Đã giải phóng %1$s từ các tệp dư thừa.</string>
+
+    <string name="settings_trash_purge_title">Tự dọn thùng rác</string>
+    <string name="settings_trash_purge_desc">Tự động xoá ghi chú trong thùng rác quá:</string>
+    <string name="settings_trash_purge_off">Tắt</string>
+    <string name="settings_trash_purge_days">%1$d ngày</string>
+
+    <string name="settings_app_pin_title">Mã PIN dự phòng</string>
+    <string name="settings_app_pin_desc">Mã PIN 4–12 chữ số tuỳ chọn khi không dùng được sinh trắc học</string>
+    <string name="settings_app_pin_set">Đặt PIN</string>
+    <string name="settings_app_pin_change">Đổi PIN</string>
+    <string name="settings_app_pin_remove">Xoá</string>
+    <string name="settings_app_pin_label">Mã PIN (4–12 chữ số)</string>
+    <string name="settings_app_pin_error">Mã PIN phải gồm 4 đến 12 chữ số.</string>
+    <string name="settings_app_pin_saved">Đã lưu mã PIN dự phòng.</string>
+    <string name="settings_app_pin_removed">Đã xoá mã PIN dự phòng.</string>
+
+    <string name="settings_backup_zip_desc">Sao lưu đầy đủ (.vnotes ZIP) gồm ảnh, bản vẽ, ghi âm, bìa sổ tay và mẫu ghi chú. Ghi chú đang khoá luôn được bỏ qua.</string>
+    <string name="settings_backup_zip_export">Sao lưu đủ (.vnotes)</string>
+    <string name="settings_backup_zip_import">Khôi phục bản sao lưu</string>
+    <string name="settings_backup_conflict_label">Khi trùng ghi chú</string>
+    <string name="settings_conflict_keep_both">Giữ cả hai</string>
+    <string name="settings_conflict_skip">Bỏ qua</string>
+    <string name="settings_conflict_update">Cập nhật bản mới</string>
+    <string name="settings_import_summary_full">Đã nhập %1$d ghi chú (bỏ qua %2$d, cập nhật %3$d).</string>
+
+    <string name="settings_auto_backup_title">Thư mục tự sao lưu cục bộ</string>
+    <string name="settings_auto_backup_desc">Tự lưu gói ZIP sao lưu hằng ngày vào thư mục bạn chọn trên máy (hoàn toàn offline).</string>
+    <string name="settings_auto_backup_pick">Chọn thư mục</string>
+    <string name="settings_auto_backup_clear">Tắt</string>
+    <string name="settings_auto_backup_now">Sao lưu ngay</string>
+    <string name="settings_auto_backup_last">Sao lưu gần nhất: %1$s</string>
+    <string name="settings_auto_backup_never">Chưa sao lưu lần nào</string>
+    <string name="settings_auto_backup_success">Đã lưu bản tự sao lưu (%1$d ghi chú).</string>
+    <string name="settings_auto_backup_failed">Không lưu được bản tự sao lưu vào thư mục đã chọn.</string>
+
+    <string name="settings_theme_amoled">Đen tuyền AMOLED</string>
+    <string name="settings_theme_sepia">Giấy cổ Sepia</string>
+    <string name="settings_paper_kraft">Kraft</string>
+    <string name="settings_paper_vintage">Cổ điển</string>
+    <string name="settings_paper_blueprint">Bản vẽ</string>
+
+    <string name="settings_section_layout_extras">Thẻ ghi chú &amp; Tổng quan</string>
+    <string name="settings_card_density_label">Mật độ hiển thị</string>
+    <string name="settings_density_compact">Gọn</string>
+    <string name="settings_density_comfortable">Cân đối</string>
+    <string name="settings_density_spacious">Thoáng</string>
+    <string name="settings_card_corner_label">Độ bo góc thẻ</string>
+    <string name="settings_corner_subtle">Nhẹ</string>
+    <string name="settings_corner_rounded">Bo tròn</string>
+    <string name="settings_corner_soft">Mềm mại</string>
+    <string name="settings_show_dashboard_title">Hiện bảng tổng quan Bento</string>
+    <string name="settings_show_dashboard_desc">Hiển thị ghi chú gần đây, chuỗi viết &amp; nhắc hẹn đầu trang</string>
+
+    <string name="settings_group_personalize">Cá nhân hoá</string>
+    <string name="settings_group_security_data">Bảo mật &amp; dữ liệu</string>
+    <string name="settings_group_info">Thông tin</string>
+
+    <string name="settings_nav_appearance">Giao diện &amp; màu sắc</string>
+    <string name="settings_nav_layout">Phong cách &amp; bố cục</string>
+    <string name="settings_nav_font">Phông chữ mặc định</string>
+    <string name="settings_nav_backup">Sao lưu &amp; khôi phục</string>
+    <string name="settings_nav_storage">Dung lượng &amp; thống kê</string>
+    <string name="settings_nav_privacy_summary">100% offline • Không theo dõi</string>
+
+    <string name="settings_page_theme_mode">Chế độ màu</string>
+    <string name="settings_theme_short_system">Hệ thống</string>
+    <string name="settings_theme_short_light">Sáng</string>
+    <string name="settings_theme_short_dark">Tối</string>
+    <string name="settings_theme_short_amoled">AMOLED</string>
+    <string name="settings_theme_short_sepia">Sepia</string>
+
+    <string name="settings_style_short_modern">Hiện đại</string>
+    <string name="settings_style_short_modern_sub">Thẻ phẳng gọn nhẹ</string>
+    <string name="settings_style_short_notebook">Sổ tay</string>
+    <string name="settings_style_short_notebook_sub">Cảm giác giấy thật</string>
+
+    <string name="settings_dock_short_classic">Thanh chuẩn</string>
+    <string name="settings_dock_short_classic_sub">Thanh phẳng + nút +</string>
+    <string name="settings_dock_short_floating">Thanh nổi</string>
+    <string name="settings_dock_short_floating_sub">Viên thuốc + mở rộng</string>
+
+    <string name="settings_security_status_on">Đang được bảo vệ</string>
+    <string name="settings_security_status_off">Chưa bật khoá ứng dụng</string>
+    <string name="settings_security_status_on_desc">VNotes yêu cầu xác thực khi mở ứng dụng</string>
+    <string name="settings_security_status_off_desc">Bật khoá ứng dụng hoặc thêm mã PIN dự phòng</string>
+    <string name="settings_security_pin_set_badge">Đã đặt PIN</string>
+    <string name="settings_security_pin_none">Chưa đặt</string>
+    <string name="settings_security_lock_on">Đang bật</string>
+    <string name="settings_security_lock_off">Đang tắt</string>
+
+    <string name="settings_backup_summary_auto">Đang tự sao lưu</string>
+    <string name="settings_backup_summary_manual">Thủ công (.vnotes / JSON)</string>
+    <string name="settings_json_section_title">Xuất / nhập JSON thuần</string>
+    <string name="settings_storage_summary_clean">Đang dùng %1$s • Gọn gàng</string>
+    <string name="settings_storage_summary_orphans">Đang dùng %1$s • %2$d tệp thừa</string>
+    <string name="settings_language_picker_title">Chọn ngôn ngữ</string>
+    <string name="settings_privacy_dialog_title">Quyền riêng tư ngoại tuyến</string>
+    <string name="settings_privacy_close">Đã hiểu</string>
 </resources>

@@ -67,6 +67,34 @@ open class CryptoManager {
         String(cipher.doFinal(cipherText), Charsets.UTF_8)
     }.getOrNull()
 
+    /** Mã hoá dữ liệu nhị phân (tệp đính kèm) với định dạng: [magic 4B][iv 12B][ciphertext+tag]. */
+    open fun encryptBytes(plain: ByteArray): ByteArray {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+        val iv = cipher.iv
+        val cipherText = cipher.doFinal(plain)
+        val out = ByteArray(BINARY_MAGIC.size + iv.size + cipherText.size)
+        System.arraycopy(BINARY_MAGIC, 0, out, 0, BINARY_MAGIC.size)
+        System.arraycopy(iv, 0, out, BINARY_MAGIC.size, iv.size)
+        System.arraycopy(cipherText, 0, out, BINARY_MAGIC.size + iv.size, cipherText.size)
+        return out
+    }
+
+    /** Kiểm tra nhanh tệp đã được mã hoá bằng [encryptBytes] hay chưa. */
+    open fun isEncryptedBytes(data: ByteArray): Boolean =
+        data.size >= BINARY_MAGIC.size + GCM_IV_BYTES + GCM_TAG_BITS / 8 &&
+            BINARY_MAGIC.indices.all { data[it] == BINARY_MAGIC[it] }
+
+    /** Giải mã dữ liệu nhị phân do [encryptBytes] tạo ra; trả về null nếu lỗi hoặc bị chỉnh sửa. */
+    open fun decryptBytes(payload: ByteArray): ByteArray? = runCatching {
+        if (!isEncryptedBytes(payload)) return@runCatching null
+        val iv = payload.copyOfRange(BINARY_MAGIC.size, BINARY_MAGIC.size + GCM_IV_BYTES)
+        val cipherText = payload.copyOfRange(BINARY_MAGIC.size + GCM_IV_BYTES, payload.size)
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+        cipher.doFinal(cipherText)
+    }.getOrNull()
+
     companion object {
         private const val KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "vnotes.master.v1"
@@ -75,5 +103,6 @@ open class CryptoManager {
         private const val GCM_TAG_BITS = 128
         private const val VERSION = "v1"
         private const val SEPARATOR = ":"
+        private val BINARY_MAGIC = byteArrayOf('V'.code.toByte(), 'N'.code.toByte(), 'E'.code.toByte(), 1)
     }
 }

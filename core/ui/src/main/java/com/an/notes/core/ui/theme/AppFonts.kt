@@ -95,6 +95,30 @@ object AppFonts {
         NoteFont.JETBRAINS_MONO -> JetBrainsMono
     }
 
+    /** Trả về Android Typeface tương ứng phông chữ cục bộ (dùng cho xuất PDF/PNG). */
+    fun androidTypeface(context: android.content.Context, font: NoteFont, bold: Boolean = false): android.graphics.Typeface {
+        val resId = when (font) {
+            NoteFont.BE_VIETNAM_PRO -> if (bold) R.font.be_vietnam_pro_bold else R.font.be_vietnam_pro
+            NoteFont.PLUS_JAKARTA_SANS -> R.font.plus_jakarta_sans
+            NoteFont.INTER -> R.font.inter
+            NoteFont.LORA -> R.font.lora
+            NoteFont.PLAYFAIR_DISPLAY -> R.font.playfair_display
+            NoteFont.PATRICK_HAND -> R.font.patrick_hand
+            NoteFont.MALI -> if (bold) R.font.mali_bold else R.font.mali
+            NoteFont.DANCING_SCRIPT -> R.font.dancing_script
+            NoteFont.PANGOLIN -> R.font.pangolin
+            NoteFont.SRIRACHA -> R.font.sriracha
+            NoteFont.JETBRAINS_MONO -> R.font.jetbrains_mono
+        }
+        val base = runCatching { androidx.core.content.res.ResourcesCompat.getFont(context, resId) }.getOrNull()
+        return when {
+            base != null && bold -> android.graphics.Typeface.create(base, android.graphics.Typeface.BOLD)
+            base != null -> base
+            bold -> android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
+            else -> android.graphics.Typeface.SANS_SERIF
+        }
+    }
+
     /** Cho phép điều chỉnh cỡ chữ nhẹ với các phông viết tay để cân đối thị giác. */
     fun sizeMultiplier(font: NoteFont): Float = when (font) {
         NoteFont.DANCING_SCRIPT -> 1.18f

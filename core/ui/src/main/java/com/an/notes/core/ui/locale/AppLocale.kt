@@ -5,6 +5,7 @@ import android.content.ContextWrapper
 import android.content.res.AssetManager
 import android.content.res.Configuration
 import android.content.res.Resources
+import android.os.LocaleList
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -23,6 +24,9 @@ import java.util.Locale
  */
 val LocalHostActivity = staticCompositionLocalOf<FragmentActivity?> { null }
 
+/** Ngôn ngữ đang áp dụng trong cây Compose để Popup/Dialog/DropdownMenu giữ đồng bộ. */
+val LocalAppLanguage = staticCompositionLocalOf<AppLanguage> { AppLanguage.SYSTEM }
+
 /**
  * ContextWrapper giữ nguyên chuỗi baseContext trỏ về Activity host (để
  * `LocalActivityResultRegistryOwner`, `LocalOnBackPressedDispatcherOwner`,
@@ -40,9 +44,9 @@ private class LocalizedContextWrapper(
 /**
  * Áp ngôn ngữ người dùng chọn cho toàn bộ cây Compose.
  *
- * Cách làm: tạo một Context đã override locale, bọc bằng [LocalizedContextWrapper]
- * giữ nguyên chuỗi `ContextWrapper` về Activity gốc, rồi cung cấp qua
- * `LocalContext` + `LocalConfiguration`.
+ * Cách làm: tạo một Context đã override locale (cả `setLocale` lẫn `setLocales`),
+ * bọc bằng [LocalizedContextWrapper] giữ nguyên chuỗi `ContextWrapper` về Activity gốc,
+ * rồi cung cấp qua `LocalContext` + `LocalConfiguration` + `LocalAppLanguage`.
  *
  * Không dùng appcompat/AppCompatDelegate để tránh thêm phụ thuộc và tránh việc
  * Activity bị recreate (đang có BiometricPrompt/FragmentActivity).
@@ -69,9 +73,19 @@ object AppLocale {
     fun string(context: Context, language: AppLanguage, id: Int): String =
         contextFor(context, language).resources.getString(id)
 
+    fun overrideConfigurationFor(context: Context, language: AppLanguage): Configuration? {
+        val locale = localeFor(language) ?: return null
+        return Configuration().apply {
+            setLocale(locale)
+            setLocales(LocaleList(locale))
+            setLayoutDirection(locale)
+        }
+    }
+
     internal fun configurationFor(context: Context, locale: Locale): Configuration =
         Configuration(context.resources.configuration).apply {
             setLocale(locale)
+            setLocales(LocaleList(locale))
             setLayoutDirection(locale)
         }
 }
@@ -99,8 +113,11 @@ fun ProvideAppLocale(language: AppLanguage, content: @Composable () -> Unit) {
 
     if (locale == null) {
         // Theo ngôn ngữ hệ thống: giữ nguyên Context của Activity nhưng vẫn
-        // công bố Activity để các màn hình dùng chung một cách lấy Activity.
-        CompositionLocalProvider(LocalHostActivity provides activity) {
+        // công bố Activity & ngôn ngữ để các màn hình/Popup dùng chung.
+        CompositionLocalProvider(
+            LocalHostActivity provides activity,
+            LocalAppLanguage provides language,
+        ) {
             content()
         }
         return
@@ -112,10 +129,15 @@ fun ProvideAppLocale(language: AppLanguage, content: @Composable () -> Unit) {
     val localized = remember(language, context) {
         AppLocale.wrapContext(context, configuration)
     }
+    remember(locale) {
+        Locale.setDefault(locale)
+        true
+    }
     CompositionLocalProvider(
         LocalContext provides localized,
         LocalConfiguration provides configuration,
         LocalHostActivity provides activity,
+        LocalAppLanguage provides language,
     ) {
         content()
     }

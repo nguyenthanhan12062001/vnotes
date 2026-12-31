@@ -64,10 +64,20 @@ class VNotesWidgetProvider : AppWidgetProvider() {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val searchIntent = PendingIntent.getActivity(
+            context,
+            103,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(EXTRA_QUICK_ACTION, ACTION_SEARCH)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
 
         views.setOnClickPendingIntent(R.id.widget_title, openAppIntent)
         views.setOnClickPendingIntent(R.id.widget_btn_new, newNoteIntent)
         views.setOnClickPendingIntent(R.id.widget_btn_checklist, newChecklistIntent)
+        views.setOnClickPendingIntent(R.id.widget_btn_search, searchIntent)
 
         val rowIds = listOf(R.id.widget_note_1, R.id.widget_note_2, R.id.widget_note_3)
         if (notes.isEmpty()) {
@@ -128,6 +138,7 @@ class VNotesWidgetProvider : AppWidgetProvider() {
             requestRefresh(context)
             StickyNoteWidgetProvider.requestRefresh(context)
             ChecklistWidgetProvider.requestRefresh(context)
+            StreakWidgetProvider.requestRefresh(context)
         }
     }
 }

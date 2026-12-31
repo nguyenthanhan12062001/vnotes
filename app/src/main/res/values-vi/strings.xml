@@ -23,4 +23,12 @@
     <string name="checklist_widget_label">Danh sách việc nhanh</string>
     <string name="checklist_widget_empty">Chưa có danh sách việc nào. Nhấn ＋ để tạo mới.</string>
     <string name="tablet_select_note_hint">Chọn một ghi chú ở danh sách bên trái hoặc tạo ghi chú mới</string>
+    <string name="reminder_action_snooze">Báo lại 1 giờ</string>
+    <string name="reminder_action_done">Đã xong</string>
+    <string name="app_lock_pin_hint">Nhập mã PIN ứng dụng</string>
+    <string name="app_lock_pin_wrong">Mã PIN không đúng. Vui lòng thử lại.</string>
+    <string name="app_lock_use_pin">Mở bằng mã PIN</string>
+    <string name="app_lock_fail_closed_hint">Thiết bị hiện chưa bật khoá màn hình. Hãy bật lại trong Cài đặt máy hoặc nhập mã PIN VNotes.</string>
+    <string name="streak_widget_label">Chuỗi ngày viết</string>
+    <string name="streak_widget_summary">%1$d ghi chú</string>
 </resources>

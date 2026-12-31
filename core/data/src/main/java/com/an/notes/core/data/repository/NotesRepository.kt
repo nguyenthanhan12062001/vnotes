@@ -88,6 +88,13 @@ class NotesRepository(
 
     suspend fun saveNote(note: NoteEntity, tagNames: List<String>): Long =
         database.withTransaction {
+            val cleanTags = Sanitizer.tags(tagNames)
+            val attLabels = if (note.locked) {
+                emptyList()
+            } else {
+                com.an.notes.core.common.model.AppJson.decodeAttachments(note.attachmentsJson)
+                    .map { it.label }
+            }
             val stored = note.copy(
                 searchKey = SearchKey.forNote(
                     title = note.title,
@@ -96,6 +103,8 @@ class NotesRepository(
                     checklistJson = note.checklist,
                     tablesJson = note.tablesJson,
                     notebook = note.notebook,
+                    attachmentLabels = attLabels,
+                    tags = cleanTags,
                 ),
             )
             // Lưu bản chụp lịch sử phiên bản tự động nếu ghi chú cũ đã có nội dung khác.
@@ -135,9 +144,15 @@ class NotesRepository(
                 noteDao.update(stored)
                 stored.id
             }
-            replaceTags(id, tagNames)
+            replaceTags(id, cleanTags)
             id
         }
+
+    /** Xoá toàn bộ lịch sử phiên bản plaintext của ghi chú (gọi khi khoá ghi chú để tránh rò rỉ). */
+    suspend fun clearRevisionsForNote(noteId: Long) {
+        if (noteId <= 0L) return
+        revisions?.clearForNote(noteId)
+    }
 
     private suspend fun replaceTags(noteId: Long, tagNames: List<String>) {
         tagDao.clearForNote(noteId)
@@ -158,18 +173,44 @@ class NotesRepository(
 
     suspend fun restore(noteId: Long) = noteDao.restoreFromTrash(noteId, System.currentTimeMillis())
 
-    suspend fun deleteForever(noteId: Long) {
-        database.withTransaction {
-            noteDao.deleteById(noteId)
-            tagDao.deleteOrphans()
+    /** Xoá vĩnh viễn ghi chú và trả về danh sách đường dẫn tệp đính kèm cần dọn khỏi ổ đĩa. */
+    suspend fun deleteForever(noteId: Long): List<String> = database.withTransaction {
+        val paths = noteDao.getById(noteId)?.note?.let { extractAttachmentPaths(it.attachmentsJson) }.orEmpty()
+        noteDao.deleteById(noteId)
+        tagDao.deleteOrphans()
+        paths
+    }
+
+    /** Dọn sạch thùng rác và trả về danh sách đường dẫn tệp đính kèm cần dọn khỏi ổ đĩa. */
+    suspend fun emptyTrash(): List<String> = database.withTransaction {
+        val paths = noteDao.trashedAttachmentsJson().flatMap { extractAttachmentPaths(it) }
+        noteDao.deleteAllTrashed()
+        tagDao.deleteOrphans()
+        paths
+    }
+
+    /** Tự động xoá các ghi chú trong thùng rác quá [maxAgeDays] ngày; trả về số ghi chú đã xoá và danh sách file cần dọn. */
+    suspend fun purgeExpiredTrash(maxAgeDays: Int): Pair<Int, List<String>> {
+        if (maxAgeDays <= 0) return 0 to emptyList()
+        val cutoff = System.currentTimeMillis() - maxAgeDays * DAY_MS
+        return database.withTransaction {
+            val paths = noteDao.expiredTrashedAttachmentsJson(cutoff).flatMap { extractAttachmentPaths(it) }
+            val deleted = noteDao.deleteExpiredTrashed(cutoff)
+            if (deleted > 0) tagDao.deleteOrphans()
+            deleted to paths
         }
     }
 
-    suspend fun emptyTrash() {
-        database.withTransaction {
-            noteDao.deleteAllTrashed()
-            tagDao.deleteOrphans()
-        }
+    suspend fun allReferencedAttachmentPaths(): Set<String> =
+        noteDao.allAttachmentsJson().flatMapTo(HashSet()) { extractAttachmentPaths(it) }
+
+    suspend fun allActiveAndArchivedNotes(): List<NoteEntity> = noteDao.allActiveAndArchived()
+
+    private fun extractAttachmentPaths(attachmentsJson: String): List<String> {
+        if (attachmentsJson.length <= 2) return emptyList()
+        return com.an.notes.core.common.model.AppJson.decodeAttachments(attachmentsJson)
+            .map { it.path }
+            .filter { it.isNotBlank() }
     }
 
     suspend fun setPinned(noteId: Long, pinned: Boolean) =
@@ -224,11 +265,14 @@ class NotesRepository(
         database.withTransaction { ids.forEach { noteDao.restoreFromTrash(it, now) } }
     }
 
-    suspend fun batchDeleteForever(ids: Set<Long>) {
-        database.withTransaction {
-            ids.forEach { noteDao.deleteById(it) }
-            tagDao.deleteOrphans()
+    suspend fun batchDeleteForever(ids: Set<Long>): List<String> = database.withTransaction {
+        val paths = ArrayList<String>()
+        ids.forEach { id ->
+            noteDao.getById(id)?.note?.let { paths += extractAttachmentPaths(it.attachmentsJson) }
+            noteDao.deleteById(id)
         }
+        tagDao.deleteOrphans()
+        paths
     }
 
     // ---------- Mẫu ghi chú (Templates Library) ----------
@@ -243,7 +287,13 @@ class NotesRepository(
         templates?.deleteById(id)
     }
 
-    /** Ghi chú chưa xoá + tên thẻ tương ứng, dùng cho xuất JSON. */
+    suspend fun templatesSnapshot(): List<NoteTemplateEntity> =
+        templates?.getAll().orEmpty()
+
+    suspend fun notebookCoversSnapshot(): List<NotebookEntity> =
+        notebooksMeta?.getAll().orEmpty()
+
+    /** Ghi chú chưa xoá + tên thẻ tương ứng, dùng cho xuất JSON / ZIP. */
     suspend fun exportSnapshot(): List<Pair<NoteEntity, List<String>>> =
         noteDao.snapshotForExport().map { note ->
             note to tagDao.tagsForNote(note.id).map { it.name }
@@ -254,5 +304,6 @@ class NotesRepository(
     private companion object {
         const val MAX_REVISIONS = 15
         const val REVISION_COOLDOWN_MS = 20_000L
+        const val DAY_MS = 24L * 60L * 60L * 1000L
     }
 }

@@ -1,5 +1,6 @@
 package com.an.notes
 
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Lock
@@ -29,6 +31,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
@@ -38,14 +41,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.an.notes.core.data.media.AttachmentStorage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -60,6 +70,8 @@ import com.an.notes.core.common.settings.NotesViewMode
 import com.an.notes.core.common.settings.ThemeMode
 import com.an.notes.core.data.db.NoteEntity
 import com.an.notes.core.data.security.BiometricGate
+import com.an.notes.core.common.settings.AppLanguage
+import com.an.notes.core.ui.locale.AppLocale
 import com.an.notes.core.ui.locale.ProvideAppLocale
 import com.an.notes.core.ui.motion.LocalAnimatedVisibilityScope
 import com.an.notes.core.ui.motion.LocalSharedTransitionScope
@@ -117,6 +129,16 @@ class MainActivity : FragmentActivity() {
     private val pendingQuickAction = MutableStateFlow<String?>(null)
     private val pendingShare = MutableStateFlow<Pair<String, String>?>(null)
     private val appUnlocked = MutableStateFlow(false)
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase)
+        runCatching {
+            val saved = newBase.getSharedPreferences("vnotes_settings", Context.MODE_PRIVATE)
+                .getString("app_language", null)
+            val lang = AppLanguage.fromName(saved)
+            AppLocale.overrideConfigurationFor(newBase, lang)?.let { applyOverrideConfiguration(it) }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -223,11 +245,17 @@ private fun VNotesApp(
     val appLockEnabled by container.settings.appLockEnabled.collectAsStateWithLifecycle()
     val bottomDockStyle by container.settings.bottomDockStyle.collectAsStateWithLifecycle()
     val accentTheme by container.settings.accentTheme.collectAsStateWithLifecycle()
+    val cardDensity by container.settings.cardDensity.collectAsStateWithLifecycle()
+    val cardCornerStyle by container.settings.cardCornerStyle.collectAsStateWithLifecycle()
+    val showDashboard by container.settings.showDashboard.collectAsStateWithLifecycle()
+    val pinnedOrderIds by container.settings.pinnedOrderIds.collectAsStateWithLifecycle()
 
     val darkTheme = when (themeMode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
+        ThemeMode.AMOLED -> true
+        ThemeMode.SEPIA -> false
     }
 
     val context = LocalContext.current
@@ -258,9 +286,17 @@ private fun VNotesApp(
             appStyle = appStyle,
             paperPattern = paperPattern,
             accentTheme = accentTheme,
+            themeMode = themeMode,
+            cardDensity = cardDensity,
+            cardCornerStyle = cardCornerStyle,
         ) {
             if (appLockEnabled && !appUnlocked) {
-                AppLockOverlay(onUnlocked = onAppUnlocked)
+                val hasPin by container.settings.hasAppPin.collectAsStateWithLifecycle()
+                AppLockOverlay(
+                    hasPinFallback = hasPin,
+                    onVerifyPin = { pin -> container.settings.verifyAppPin(pin) },
+                    onUnlocked = onAppUnlocked,
+                )
                 return@NotesTheme
             }
 
@@ -268,12 +304,20 @@ private fun VNotesApp(
                 val isTablet = maxWidth >= 840.dp
                 val navController = rememberNavController()
                 var tabletTarget by remember { mutableStateOf<EditorLaunchTarget?>(null) }
+                var activeTabletSave by remember { mutableStateOf<(() -> Unit)?>(null) }
                 var requestFocusSearch by remember { mutableStateOf(false) }
+                val ioScope = rememberCoroutineScope()
+
+                fun switchTabletTarget(next: EditorLaunchTarget?) {
+                    activeTabletSave?.invoke()
+                    activeTabletSave = null
+                    tabletTarget = next
+                }
 
                 fun openEditorTarget(target: EditorLaunchTarget) {
                     if (isTablet) {
                         navController.popBackStack(Routes.NOTES, inclusive = false)
-                        tabletTarget = target
+                        switchTabletTarget(target)
                     } else {
                         val nonce = if (
                             target.initialTitle.isNotEmpty() ||
@@ -371,22 +415,54 @@ private fun VNotesApp(
                         val factory = remember {
                             viewModelFactory {
                                 initializer {
-                                    NotesViewModel(container.repository, container.reminders)
+                                    NotesViewModel(
+                                        repository = container.repository,
+                                        reminders = container.reminders,
+                                        onDeleteFiles = { paths ->
+                                            ioScope.launch(Dispatchers.IO) {
+                                                AttachmentStorage.deleteFiles(context, paths)
+                                            }
+                                        },
+                                    )
                                 }
                             }
                         }
                         val vm: NotesViewModel = viewModel(factory = factory)
                         val state by vm.state.collectAsStateWithLifecycle()
+                        val allNotes by vm.allNotes.collectAsStateWithLifecycle()
+                        val dashboardSummary by vm.dashboardSummary.collectAsStateWithLifecycle()
                         val tags by vm.tags.collectAsStateWithLifecycle()
                         val notebooks by vm.notebooks.collectAsStateWithLifecycle()
                         val notebookCovers by vm.notebookCovers.collectAsStateWithLifecycle()
                         val templates by vm.templates.collectAsStateWithLifecycle()
+
+                        LaunchedEffect(pinnedOrderIds) {
+                            vm.setPinnedOrder(pinnedOrderIds)
+                        }
 
                         @Composable
                         fun notesListContent(modifier: Modifier = Modifier) {
                             Box(modifier = modifier) {
                                 NotesScreen(
                                     state = state,
+                                    graphNotes = allNotes,
+                                    dashboardSummary = dashboardSummary,
+                                    showDashboard = showDashboard,
+                                    onResetFilters = vm::resetFiltersToAll,
+                                    onSavePinnedOrder = { ids ->
+                                        container.settings.setPinnedOrderIds(ids)
+                                        vm.setPinnedOrder(ids)
+                                    },
+                                    onToggleThemeMode = {
+                                        val next = when (themeMode) {
+                                            ThemeMode.LIGHT -> ThemeMode.DARK
+                                            ThemeMode.DARK -> ThemeMode.AMOLED
+                                            ThemeMode.AMOLED -> ThemeMode.SEPIA
+                                            ThemeMode.SEPIA -> ThemeMode.SYSTEM
+                                            ThemeMode.SYSTEM -> ThemeMode.LIGHT
+                                        }
+                                        container.settings.setThemeMode(next)
+                                    },
                                     tags = tags,
                                     notebooks = notebooks,
                                     notebookCovers = notebookCovers,
@@ -395,10 +471,15 @@ private fun VNotesApp(
                                     requestFocusSearch = requestFocusSearch,
                                     onSearchFocusConsumed = { requestFocusSearch = false },
                                     onToggleViewMode = {
-                                        container.settings.setViewMode(
-                                            if (viewMode == NotesViewMode.GRID) NotesViewMode.LIST else NotesViewMode.GRID,
-                                        )
+                                        val nextMode = when (viewMode) {
+                                            NotesViewMode.GRID -> NotesViewMode.LIST
+                                            NotesViewMode.LIST -> NotesViewMode.KANBAN
+                                            NotesViewMode.KANBAN -> NotesViewMode.TIMELINE
+                                            NotesViewMode.TIMELINE -> NotesViewMode.GRID
+                                        }
+                                        container.settings.setViewMode(nextMode)
                                     },
+                                    onSelectViewMode = container.settings::setViewMode,
                                     onQuery = vm::setQuery,
                                     onFilter = vm::setFilter,
                                     onSort = vm::setSort,
@@ -498,59 +579,71 @@ private fun VNotesApp(
                                 ) {
                                     val detail = tabletTarget
                                     if (detail == null) {
-                                        TabletEmptyDetailPlaceholder(
-                                            onCreateNote = {
-                                                tabletTarget = EditorLaunchTarget(
-                                                    noteId = 0L,
-                                                    nonce = System.nanoTime(),
-                                                )
-                                            },
-                                        )
-                                    } else {
-                                        key(detail) {
-                                            val editorFactory = remember(detail) {
-                                                viewModelFactory {
-                                                    initializer {
-                                                        EditorViewModel(
-                                                            repository = container.repository,
-                                                            crypto = container.crypto,
-                                                            reminders = container.reminders,
-                                                            noteId = detail.noteId,
-                                                            initialType = detail.type,
-                                                            initialTemplateId = detail.templateId,
-                                                            initialTitle = detail.initialTitle,
-                                                            initialBody = detail.initialBody,
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                            val editorVm: EditorViewModel = viewModel(
-                                                key = "tablet-${detail.noteId}-${detail.type}-${detail.templateId}-${detail.nonce}",
-                                                factory = editorFactory,
-                                            )
-                                            EditorScreen(
-                                                vm = editorVm,
-                                                initialOpenDrawing = detail.openDrawing,
-                                                initialStartAudio = detail.startAudio,
-                                                pageFlipSoundEnabled = pageFlipSound,
-                                                showBackButton = false,
-                                                onOpenLinkedNote = { targetId ->
-                                                    tabletTarget = EditorLaunchTarget(noteId = targetId)
-                                                },
-                                                onCreateLinkedNote = { linkedTitle ->
-                                                    tabletTarget = EditorLaunchTarget(
-                                                        noteId = 0L,
-                                                        initialTitle = linkedTitle,
-                                                        nonce = System.nanoTime(),
+                                            TabletEmptyDetailPlaceholder(
+                                                onCreateNote = {
+                                                    switchTabletTarget(
+                                                        EditorLaunchTarget(
+                                                            noteId = 0L,
+                                                            nonce = System.nanoTime(),
+                                                        ),
                                                     )
                                                 },
-                                                onBack = {
-                                                    VNotesWidgetProvider.refreshAll(context)
-                                                    tabletTarget = null
-                                                },
                                             )
+                                        } else {
+                                            key(detail) {
+                                                val editorFactory = remember(detail) {
+                                                    viewModelFactory {
+                                                        initializer {
+                                                            EditorViewModel(
+                                                                repository = container.repository,
+                                                                crypto = container.crypto,
+                                                                reminders = container.reminders,
+                                                                noteId = detail.noteId,
+                                                                initialType = detail.type,
+                                                                initialTemplateId = detail.templateId,
+                                                                initialTitle = detail.initialTitle,
+                                                                initialBody = detail.initialBody,
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                val editorVm: EditorViewModel = viewModel(
+                                                    key = "tablet-${detail.noteId}-${detail.type}-${detail.templateId}-${detail.nonce}",
+                                                    factory = editorFactory,
+                                                )
+                                                val initialScroll = remember(detail.noteId) {
+                                                    container.settings.getNoteScrollPosition(detail.noteId)
+                                                }
+                                                EditorScreen(
+                                                    vm = editorVm,
+                                                    initialOpenDrawing = detail.openDrawing,
+                                                    initialStartAudio = detail.startAudio,
+                                                    pageFlipSoundEnabled = pageFlipSound,
+                                                    showBackButton = false,
+                                                    initialScrollPx = initialScroll,
+                                                    onSaveScrollPosition = { id, px ->
+                                                        container.settings.setNoteScrollPosition(id, px)
+                                                    },
+                                                    onRegisterSaveAction = { saveFn -> activeTabletSave = saveFn },
+                                                    onOpenLinkedNote = { targetId ->
+                                                        switchTabletTarget(EditorLaunchTarget(noteId = targetId))
+                                                    },
+                                                    onCreateLinkedNote = { linkedTitle ->
+                                                        switchTabletTarget(
+                                                            EditorLaunchTarget(
+                                                                noteId = 0L,
+                                                                initialTitle = linkedTitle,
+                                                                nonce = System.nanoTime(),
+                                                            ),
+                                                        )
+                                                    },
+                                                    onBack = {
+                                                        VNotesWidgetProvider.refreshAll(context)
+                                                        switchTabletTarget(null)
+                                                    },
+                                                )
+                                            }
                                         }
-                                    }
                                 }
                             }
                         } else {
@@ -609,12 +702,19 @@ private fun VNotesApp(
                             factory = factory,
                         )
 
+                        val initialScroll = remember(noteId) {
+                            container.settings.getNoteScrollPosition(noteId)
+                        }
                         CompositionLocalProvider(LocalAnimatedVisibilityScope provides this@composable) {
                             EditorScreen(
                                 vm = vm,
                                 initialOpenDrawing = draft?.openDrawing == true,
                                 initialStartAudio = draft?.startAudio == true,
                                 pageFlipSoundEnabled = pageFlipSound,
+                                initialScrollPx = initialScroll,
+                                onSaveScrollPosition = { id, px ->
+                                    container.settings.setNoteScrollPosition(id, px)
+                                },
                                 onOpenLinkedNote = { targetId ->
                                     navController.navigate(Routes.editor(targetId)) { launchSingleTop = true }
                                 },
@@ -691,18 +791,31 @@ private fun TabletEmptyDetailPlaceholder(onCreateNote: () -> Unit) {
 }
 
 @Composable
-private fun AppLockOverlay(onUnlocked: () -> Unit) {
+private fun AppLockOverlay(
+    hasPinFallback: Boolean,
+    onVerifyPin: (String) -> Boolean,
+    onUnlocked: () -> Unit,
+) {
     val context = LocalContext.current
     val activity = context as? FragmentActivity
+    val bioAvailable = remember(context) { BiometricGate.isAvailable(context) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var pinInput by remember { mutableStateOf("") }
+    var showPinEntry by remember(bioAvailable, hasPinFallback) { mutableStateOf(!bioAvailable && hasPinFallback) }
     val promptTitle = stringResource(R.string.app_lock_prompt_title)
     val promptSubtitle = stringResource(R.string.app_lock_prompt_subtitle)
-    val unavailableMsg = stringResource(R.string.app_lock_unavailable)
+    val unavailableMsg = stringResource(R.string.app_lock_fail_closed_hint)
+    val wrongPinMsg = stringResource(R.string.app_lock_pin_wrong)
 
     fun triggerAuth() {
         errorMsg = null
         if (activity == null || !BiometricGate.isAvailable(context)) {
-            onUnlocked()
+            // Fail-closed: KHÔNG tự động mở khoá khi sinh trắc học không khả dụng.
+            if (hasPinFallback) {
+                showPinEntry = true
+            } else {
+                errorMsg = unavailableMsg
+            }
             return
         }
         BiometricGate.authenticate(
@@ -710,12 +823,16 @@ private fun AppLockOverlay(onUnlocked: () -> Unit) {
             title = promptTitle,
             subtitle = promptSubtitle,
             onSuccess = onUnlocked,
-            onUnavailable = { errorMsg = unavailableMsg },
+            onUnavailable = {
+                if (hasPinFallback) showPinEntry = true else errorMsg = unavailableMsg
+            },
             onError = { errorMsg = it },
         )
     }
 
-    LaunchedEffect(Unit) { triggerAuth() }
+    LaunchedEffect(Unit) {
+        if (bioAvailable) triggerAuth()
+    }
 
     Box(
         modifier = Modifier
@@ -741,14 +858,58 @@ private fun AppLockOverlay(onUnlocked: () -> Unit) {
                 textAlign = TextAlign.Center,
             )
             Text(
-                text = errorMsg ?: stringResource(R.string.app_lock_prompt_subtitle),
+                text = errorMsg ?: if (!bioAvailable && !hasPinFallback) {
+                    unavailableMsg
+                } else {
+                    stringResource(R.string.app_lock_prompt_subtitle)
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (errorMsg != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(8.dp))
-            Button(onClick = { triggerAuth() }) {
-                Text(stringResource(R.string.app_lock_unlock_button))
+            if (showPinEntry && hasPinFallback) {
+                OutlinedTextField(
+                    value = pinInput,
+                    onValueChange = { raw ->
+                        pinInput = raw.filter { it.isDigit() }.take(12)
+                        errorMsg = null
+                    },
+                    label = { Text(stringResource(R.string.app_lock_pin_hint)) },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    modifier = Modifier.testTag("app_lock_pin_input"),
+                )
+                Button(
+                    onClick = {
+                        if (onVerifyPin(pinInput)) {
+                            pinInput = ""
+                            onUnlocked()
+                        } else {
+                            pinInput = ""
+                            errorMsg = wrongPinMsg
+                        }
+                    },
+                    modifier = Modifier.testTag("app_lock_pin_submit_button"),
+                ) {
+                    Text(stringResource(R.string.app_lock_unlock_button))
+                }
+            } else {
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = { triggerAuth() },
+                    modifier = Modifier.testTag("app_lock_retry_button"),
+                ) {
+                    Text(stringResource(R.string.app_lock_unlock_button))
+                }
+                if (hasPinFallback) {
+                    FilledTonalButton(
+                        onClick = { showPinEntry = true },
+                        modifier = Modifier.testTag("app_lock_use_pin_button"),
+                    ) {
+                        Text(stringResource(R.string.app_lock_use_pin))
+                    }
+                }
             }
         }
     }

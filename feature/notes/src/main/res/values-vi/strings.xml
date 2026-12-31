@@ -92,4 +92,69 @@
     <string name="notebook_style_linen">Vải bố</string>
     <string name="notebook_style_kraft">Giấy kraft</string>
     <string name="notebook_style_marble">Đá vân</string>
+
+    <string name="notes_cd_graph">Mở biểu đồ liên kết ghi chú</string>
+    <string name="notes_graph_title">Biểu đồ tri thức</string>
+    <string name="notes_graph_stats">%1$d ghi chú • %2$d liên kết</string>
+    <string name="notes_graph_reset">Đặt lại góc nhìn</string>
+    <string name="notes_graph_empty">Tạo ghi chú và kết nối bằng cú pháp [[Tên ghi chú]] để xem mạng lưới ý tưởng.</string>
+    <string name="notes_graph_hint">Mẹo: Gõ [[Tên ghi chú]] trong nội dung để tự vẽ đường nối giữa các ghi chú.</string>
+    <string name="notes_graph_untitled">Ghi chú chưa đặt tên</string>
+    <string name="notes_graph_connections">%1$d liên kết</string>
+    <string name="notes_graph_open">Mở</string>
+
+    <string name="drawer_brand_title">VNotes</string>
+    <string name="drawer_brand_subtitle">%1$d ghi chú</string>
+    <string name="drawer_section_filters">Thư viện</string>
+    <string name="drawer_section_tags">Nhãn</string>
+    <string name="drawer_section_shortcuts">Lối tắt</string>
+    <string name="drawer_trash">Thùng rác</string>
+    <string name="drawer_settings">Cài đặt</string>
+    <string name="notes_cd_menu">Mở thanh điều hướng</string>
+
+    <string name="dashboard_continue">Tiếp tục viết</string>
+    <string name="dashboard_start_hint">Tạo ghi chú đầu tiên</string>
+    <string name="dashboard_streak_days">%1$d ngày</string>
+    <string name="dashboard_streak_label">Chuỗi viết</string>
+    <string name="dashboard_checklist_progress">Công việc %1$d/%2$d</string>
+
+    <string name="cmd_palette_title">Bảng lệnh nhanh</string>
+    <string name="cmd_palette_hint">Tìm ghi chú, sổ tay, nhãn, thao tác…</string>
+    <string name="cmd_cat_actions">Thao tác</string>
+    <string name="cmd_cat_notes">Ghi chú</string>
+    <string name="cmd_cat_notebooks">Sổ tay</string>
+    <string name="cmd_cat_tags">Nhãn</string>
+    <string name="cmd_cat_templates">Mẫu</string>
+    <string name="cmd_action_cycle_view">Đổi kiểu xem (Lưới/Danh sách/Kanban/Thời gian)</string>
+    <string name="cmd_action_toggle_theme">Chuyển chế độ giao diện</string>
+
+    <string name="view_mode_grid">Lưới</string>
+    <string name="view_mode_list">Danh sách</string>
+    <string name="view_mode_kanban">Kanban</string>
+    <string name="view_mode_timeline">Thời gian</string>
+
+    <string name="kanban_group_notebook">Theo sổ tay</string>
+    <string name="kanban_group_status">Theo tiến độ việc</string>
+    <string name="kanban_no_notebook">Chưa phân loại</string>
+    <string name="kanban_status_todo">Cần làm</string>
+    <string name="kanban_status_progress">Đang làm</string>
+    <string name="kanban_status_done">Hoàn thành</string>
+    <string name="kanban_move_column">Chuyển cột…</string>
+    <string name="kanban_empty_column">Chưa có ghi chú</string>
+
+    <string name="timeline_empty">Chưa có ghi chú trên dòng thời gian</string>
+    <string name="timeline_month_count">%1$d ghi chú</string>
+
+    <string name="swipe_pin_label">Ghim</string>
+    <string name="swipe_unpin_label">Bỏ ghim</string>
+    <string name="swipe_archive_label">Lưu trữ</string>
+    <string name="swipe_trash_label">Thùng rác</string>
+    <string name="swipe_snackbar_archived">Đã chuyển vào Lưu trữ</string>
+    <string name="swipe_snackbar_trashed">Đã chuyển vào Thùng rác</string>
+    <string name="swipe_undo">Hoàn tác</string>
+
+    <string name="pinned_reorder_title">Sắp xếp ghi chú đã ghim</string>
+    <string name="pinned_reorder_hint">Nhấn giữ và kéo biểu tượng để đổi thứ tự</string>
+    <string name="pinned_reorder_cd">Sắp xếp ghi chú ghim</string>
+    <string name="pinned_reorder_done">Xong</string>
 </resources>

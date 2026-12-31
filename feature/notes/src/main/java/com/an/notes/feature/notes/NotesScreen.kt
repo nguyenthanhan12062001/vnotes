@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -62,10 +63,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -97,9 +106,15 @@ import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.Timeline
+import androidx.compose.material.icons.filled.ViewKanban
+import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -170,6 +185,13 @@ fun NotesScreen(
     bottomDockStyle: BottomDockStyle = BottomDockStyle.CLASSIC,
     onNewDrawing: () -> Unit = {},
     onNewAudio: () -> Unit = {},
+    graphNotes: List<NoteWithTags> = state.notes,
+    dashboardSummary: DashboardSummary = DashboardSummary(),
+    showDashboard: Boolean = true,
+    onResetFilters: () -> Unit = { onFilter(NoteFilter.ACTIVE) },
+    onSavePinnedOrder: (List<Long>) -> Unit = {},
+    onToggleThemeMode: () -> Unit = {},
+    onSelectViewMode: (NotesViewMode) -> Unit = { onToggleViewMode() },
 ) {
     var sheetNote by remember { mutableStateOf<NoteWithTags?>(null) }
     var notebookTargetId by remember { mutableStateOf<Long?>(null) }
@@ -179,14 +201,26 @@ fun NotesScreen(
     var showColorFilters by remember { mutableStateOf(false) }
     var showTemplatesSheet by remember { mutableStateOf(false) }
     var showCalendarView by remember { mutableStateOf(false) }
+    var showGraphDialog by remember { mutableStateOf(false) }
+    var showCommandPalette by remember { mutableStateOf(false) }
+    var showPinnedReorder by remember { mutableStateOf(false) }
     var searchExpanded by remember { mutableStateOf(false) }
     var speedDialOpen by remember { mutableStateOf(false) }
     val isSearchOpen = searchExpanded || state.query.isNotEmpty()
     val searchFocusRequester = remember { FocusRequester() }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     val isFloatingDock = bottomDockStyle == BottomDockStyle.FLOATING_DOCK
+    val archivedMsg = stringResource(R.string.swipe_snackbar_archived)
+    val trashedMsg = stringResource(R.string.swipe_snackbar_trashed)
+    val undoLabel = stringResource(R.string.swipe_undo)
 
-    BackHandler(enabled = isSearchOpen && !state.isSelectionMode && !speedDialOpen) {
+    BackHandler(enabled = drawerState.isOpen) {
+        scope.launch { drawerState.close() }
+    }
+    BackHandler(enabled = isSearchOpen && !state.isSelectionMode && !speedDialOpen && !drawerState.isOpen) {
         onQuery("")
         searchExpanded = false
     }
@@ -206,10 +240,91 @@ fun NotesScreen(
     val otherNotes = remember(state.notes) { state.notes.filterNot { it.note.pinned } }
     val showSections = pinnedNotes.isNotEmpty() && otherNotes.isNotEmpty() && state.filter != NoteFilter.TRASH
 
+    val gridSpacing = com.an.notes.core.ui.theme.cardGridSpacing(
+        com.an.notes.core.ui.theme.LocalCardDensity.current,
+    )
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = !state.isSelectionMode && !isSearchOpen,
+        drawerContent = {
+            NotesDrawerSheet(
+                state = state,
+                summary = dashboardSummary,
+                notebooks = notebooks,
+                tags = tags,
+                isOpen = drawerState.isOpen || drawerState.targetValue == DrawerValue.Open,
+                onSelectAll = {
+                    scope.launch { drawerState.close() }
+                    showCalendarView = false
+                    onResetFilters()
+                },
+                onSelectFavorites = {
+                    scope.launch { drawerState.close() }
+                    showCalendarView = false
+                    onResetFilters()
+                    onFavoritesOnly(true)
+                },
+                onSelectReminders = {
+                    scope.launch { drawerState.close() }
+                    showCalendarView = false
+                    onResetFilters()
+                    onRemindersOnly(true)
+                },
+                onSelectLocked = {
+                    scope.launch { drawerState.close() }
+                    showCalendarView = false
+                    onResetFilters()
+                    onLockedOnly(true)
+                },
+                onSelectArchived = {
+                    scope.launch { drawerState.close() }
+                    showCalendarView = false
+                    onResetFilters()
+                    onFilter(NoteFilter.ARCHIVED)
+                },
+                onSelectTrash = {
+                    scope.launch { drawerState.close() }
+                    showCalendarView = false
+                    onResetFilters()
+                    onFilter(NoteFilter.TRASH)
+                },
+                onSelectNotebook = { nb ->
+                    scope.launch { drawerState.close() }
+                    showCalendarView = false
+                    onResetFilters()
+                    onNotebookFilter(nb)
+                },
+                onSelectTag = { tag ->
+                    scope.launch { drawerState.close() }
+                    showCalendarView = false
+                    onResetFilters()
+                    onTagFilter(tag)
+                },
+                onOpenTemplates = {
+                    scope.launch { drawerState.close() }
+                    showTemplatesSheet = true
+                },
+                onOpenGraph = {
+                    scope.launch { drawerState.close() }
+                    showGraphDialog = true
+                },
+                onOpenCommandPalette = {
+                    scope.launch { drawerState.close() }
+                    showCommandPalette = true
+                },
+                onOpenSettings = {
+                    scope.launch { drawerState.close() }
+                    onSettings()
+                },
+            )
+        },
+    ) {
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             contentWindowInsets = WindowInsets.safeDrawing,
             containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
                 if (!isFloatingDock) {
                     KeepBottomBar(
@@ -276,7 +391,14 @@ fun NotesScreen(
                         showCalendarView = false
                         onToggleViewMode()
                     },
+                    onSelectViewMode = { mode ->
+                        showCalendarView = false
+                        onSelectViewMode(mode)
+                    },
                     onToggleCalendarView = { showCalendarView = !showCalendarView },
+                    onOpenDrawer = { scope.launch { drawerState.open() } },
+                    onOpenCommandPalette = { showCommandPalette = true },
+                    onOpenGraph = { showGraphDialog = true },
                     onSort = onSort,
                     onSettings = onSettings,
                 )
@@ -349,7 +471,35 @@ fun NotesScreen(
                         },
                     ),
             ) {
-            if (showCalendarView) {
+            Column(modifier = Modifier.fillMaxSize()) {
+            val shouldShowDashboard = showDashboard &&
+                !isSearchOpen &&
+                !showCalendarView &&
+                state.filter == NoteFilter.ACTIVE &&
+                state.selectedTag == null &&
+                state.selectedNotebook == null &&
+                !state.favoritesOnly && !state.remindersOnly && !state.lockedOnly &&
+                state.colorFilter == null &&
+                graphNotes.isNotEmpty()
+
+            if (shouldShowDashboard) {
+                BentoDashboardCard(
+                    summary = dashboardSummary,
+                    onOpenNote = onOpen,
+                    onOpenReminders = {
+                        onResetFilters()
+                        onRemindersOnly(true)
+                    },
+                )
+            }
+
+            AnimatedContent(
+                targetState = Triple(showCalendarView, state.notes.isEmpty(), viewMode),
+                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                label = "notes_body_mode",
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            ) { (calOpen, isEmpty, mode) ->
+            if (calOpen) {
                 CalendarNotesView(
                     notes = state.notes,
                     onOpen = onOpen,
@@ -357,14 +507,36 @@ fun NotesScreen(
                         if (state.isSelectionMode) onToggleSelect(row.note.id) else sheetNote = row
                     },
                 )
-            } else if (state.notes.isEmpty()) {
+            } else if (isEmpty) {
                 EmptyState(
                     filter = state.filter,
                     hasQuery = state.query.isNotBlank(),
                     isNotebookMode = isNotebookMode,
                 )
-            } else if (viewMode == NotesViewMode.GRID) {
-                LazyVerticalStaggeredGrid(
+            } else when (mode) {
+                NotesViewMode.KANBAN -> KanbanNotesView(
+                    notes = state.notes,
+                    notebooks = notebooks,
+                    onNoteClick = { row ->
+                        if (state.isSelectionMode) onToggleSelect(row.note.id) else onOpen(row.note.id)
+                    },
+                    onMoveToNotebook = onMoveNotebook,
+                    contentPadding = PaddingValues(
+                        top = 4.dp,
+                        bottom = if (isFloatingDock) 104.dp else 24.dp,
+                    ),
+                )
+                NotesViewMode.TIMELINE -> TimelineNotesView(
+                    notes = state.notes,
+                    onNoteClick = { row ->
+                        if (state.isSelectionMode) onToggleSelect(row.note.id) else onOpen(row.note.id)
+                    },
+                    contentPadding = PaddingValues(
+                        top = 4.dp,
+                        bottom = if (isFloatingDock) 104.dp else 24.dp,
+                    ),
+                )
+                NotesViewMode.GRID -> LazyVerticalStaggeredGrid(
                     columns = StaggeredGridCells.Fixed(2),
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
@@ -373,12 +545,30 @@ fun NotesScreen(
                         top = 8.dp,
                         bottom = if (isFloatingDock) 104.dp else 24.dp,
                     ),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalItemSpacing = 10.dp,
+                    horizontalArrangement = Arrangement.spacedBy(gridSpacing),
+                    verticalItemSpacing = gridSpacing,
                 ) {
                     if (showSections) {
                         item(span = StaggeredGridItemSpan.FullLine) {
-                            SectionLabel(stringResource(R.string.notes_section_pinned))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                SectionLabel(stringResource(R.string.notes_section_pinned))
+                                if (pinnedNotes.size >= 2) {
+                                    IconButton(
+                                        onClick = { showPinnedReorder = true },
+                                        modifier = Modifier.testTag("reorder_pinned_button"),
+                                    ) {
+                                        Icon(
+                                            Icons.Default.SwapVert,
+                                            contentDescription = stringResource(R.string.pinned_reorder_cd),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
                         }
                         staggeredItems(items = pinnedNotes, key = { it.note.id }) { row ->
                             NoteCard(
@@ -428,8 +618,7 @@ fun NotesScreen(
                         }
                     }
                 }
-            } else {
-                LazyColumn(
+                NotesViewMode.LIST -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = 14.dp,
@@ -437,44 +626,32 @@ fun NotesScreen(
                         top = 8.dp,
                         bottom = if (isFloatingDock) 104.dp else 24.dp,
                     ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(gridSpacing),
                 ) {
-                    if (showSections) {
-                        item { SectionLabel(stringResource(R.string.notes_section_pinned)) }
-                        items(items = pinnedNotes, key = { it.note.id }) { row ->
-                            NoteCard(
-                                row = row,
-                                isSelected = row.note.id in state.selectedIds,
-                                searchQuery = state.query,
-                                onClick = {
-                                    if (state.isSelectionMode) onToggleSelect(row.note.id) else onOpen(row.note.id)
-                                },
-                                onLongClick = {
-                                    if (state.isSelectionMode) onToggleSelect(row.note.id) else sheetNote = row
-                                },
-                            )
-                        }
-                        item {
-                            SectionLabel(
-                                stringResource(R.string.notes_section_others),
-                                modifier = Modifier.padding(top = 8.dp),
-                            )
-                        }
-                        items(items = otherNotes, key = { it.note.id }) { row ->
-                            NoteCard(
-                                row = row,
-                                isSelected = row.note.id in state.selectedIds,
-                                searchQuery = state.query,
-                                onClick = {
-                                    if (state.isSelectionMode) onToggleSelect(row.note.id) else onOpen(row.note.id)
-                                },
-                                onLongClick = {
-                                    if (state.isSelectionMode) onToggleSelect(row.note.id) else sheetNote = row
-                                },
-                            )
-                        }
-                    } else {
-                        items(items = state.notes, key = { it.note.id }) { row ->
+                    val renderSwipeRow: @Composable (NoteWithTags) -> Unit = { row ->
+                        SwipeableNoteRow(
+                            row = row,
+                            isTrashMode = state.filter == NoteFilter.ARCHIVED,
+                            onSwipePin = { onAction(NoteAction.TOGGLE_PIN, row) },
+                            onSwipeArchiveOrTrash = {
+                                val trashAction = state.filter == NoteFilter.ARCHIVED
+                                val act = if (trashAction) NoteAction.TRASH else NoteAction.TOGGLE_ARCHIVE
+                                onAction(act, row)
+                                scope.launch {
+                                    val res = snackbarHostState.showSnackbar(
+                                        message = if (trashAction) trashedMsg else archivedMsg,
+                                        actionLabel = undoLabel,
+                                        duration = SnackbarDuration.Short,
+                                    )
+                                    if (res == SnackbarResult.ActionPerformed) {
+                                        onAction(
+                                            if (trashAction) NoteAction.RESTORE else NoteAction.TOGGLE_ARCHIVE,
+                                            row,
+                                        )
+                                    }
+                                }
+                            },
+                        ) {
                             NoteCard(
                                 row = row,
                                 isSelected = row.note.id in state.selectedIds,
@@ -488,7 +665,39 @@ fun NotesScreen(
                             )
                         }
                     }
+                    if (showSections) {
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                SectionLabel(stringResource(R.string.notes_section_pinned))
+                                if (pinnedNotes.size >= 2) {
+                                    IconButton(onClick = { showPinnedReorder = true }) {
+                                        Icon(
+                                            Icons.Default.SwapVert,
+                                            contentDescription = stringResource(R.string.pinned_reorder_cd),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        items(items = pinnedNotes, key = { it.note.id }) { row -> renderSwipeRow(row) }
+                        item {
+                            SectionLabel(
+                                stringResource(R.string.notes_section_others),
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        }
+                        items(items = otherNotes, key = { it.note.id }) { row -> renderSwipeRow(row) }
+                    } else {
+                        items(items = state.notes, key = { it.note.id }) { row -> renderSwipeRow(row) }
+                    }
                 }
+            }
+            }
             }
             }
         }
@@ -507,6 +716,7 @@ fun NotesScreen(
                 onEmptyTrash = if (state.filter == NoteFilter.TRASH && state.notes.isNotEmpty()) onEmptyTrash else null,
             )
         }
+    }
     }
 
     val target = sheetNote
@@ -600,6 +810,54 @@ fun NotesScreen(
             },
         )
     }
+
+    if (showGraphDialog) {
+        NoteGraphDialog(
+            notes = graphNotes,
+            onDismiss = { showGraphDialog = false },
+            onOpenNote = onOpen,
+        )
+    }
+
+    if (showCommandPalette) {
+        CommandPaletteDialog(
+            notes = graphNotes,
+            notebooks = notebooks,
+            tags = tags,
+            templates = templates,
+            onDismiss = { showCommandPalette = false },
+            onOpenNote = onOpen,
+            onSelectNotebook = { nb ->
+                showCalendarView = false
+                onResetFilters()
+                onNotebookFilter(nb)
+            },
+            onSelectTag = { tag ->
+                showCalendarView = false
+                onResetFilters()
+                onTagFilter(tag)
+            },
+            onApplyTemplate = onNewFromTemplate,
+            onNewNote = onNew,
+            onNewChecklist = onNewChecklist,
+            onNewDrawing = onNewDrawing,
+            onOpenGraph = { showGraphDialog = true },
+            onCycleViewMode = {
+                showCalendarView = false
+                onToggleViewMode()
+            },
+            onToggleTheme = onToggleThemeMode,
+            onOpenSettings = onSettings,
+        )
+    }
+
+    if (showPinnedReorder && pinnedNotes.size >= 2) {
+        PinnedReorderSheet(
+            pinnedNotes = pinnedNotes,
+            onDismiss = { showPinnedReorder = false },
+            onSaveOrder = onSavePinnedOrder,
+        )
+    }
 }
 
 @Composable
@@ -614,7 +872,11 @@ private fun KeepHeaderBar(
     onCollapseSearch: () -> Unit,
     onQuery: (String) -> Unit,
     onToggleViewMode: () -> Unit,
+    onSelectViewMode: (NotesViewMode) -> Unit,
     onToggleCalendarView: () -> Unit,
+    onOpenDrawer: () -> Unit,
+    onOpenCommandPalette: () -> Unit,
+    onOpenGraph: () -> Unit,
     onSort: (SortMode) -> Unit,
     onSettings: () -> Unit,
 ) {
@@ -657,6 +919,16 @@ private fun KeepHeaderBar(
                         .padding(start = 10.dp, end = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    IconButton(
+                        onClick = onOpenDrawer,
+                        modifier = Modifier.testTag("open_drawer_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Menu,
+                            contentDescription = stringResource(R.string.notes_cd_menu),
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
                     AnimatedVNotesBrand(
                         isRevealed = brandRevealed,
                         modifier = Modifier.weight(1f),
@@ -668,48 +940,20 @@ private fun KeepHeaderBar(
                         Icon(
                             imageVector = Icons.Default.Search,
                             contentDescription = stringResource(R.string.notes_cd_search),
-                            modifier = Modifier.size(21.dp),
+                            modifier = Modifier.size(22.dp),
                         )
                     }
-                    IconButton(
-                        onClick = onToggleCalendarView,
-                        modifier = Modifier.testTag("toggle_calendar_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.CalendarMonth,
-                            contentDescription = stringResource(R.string.notes_cd_calendar),
-                            tint = if (showCalendarView) primary else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(21.dp),
-                        )
-                    }
-                    SortIconButton(
-                        current = sort,
-                        onSelect = onSort,
+                    NotesHeaderOverflowMenu(
+                        viewMode = viewMode,
+                        showCalendarView = showCalendarView,
+                        sort = sort,
+                        onSelectViewMode = onSelectViewMode,
+                        onToggleCalendarView = onToggleCalendarView,
+                        onOpenCommandPalette = onOpenCommandPalette,
+                        onOpenGraph = onOpenGraph,
+                        onSort = onSort,
+                        onSettings = onSettings,
                     )
-                    IconButton(
-                        onClick = onToggleViewMode,
-                        modifier = Modifier.testTag("toggle_view_mode_button"),
-                    ) {
-                        Icon(
-                            imageVector = if (viewMode == NotesViewMode.GRID) {
-                                Icons.AutoMirrored.Filled.ViewList
-                            } else {
-                                Icons.Default.GridView
-                            },
-                            contentDescription = stringResource(R.string.notes_cd_toggle_layout),
-                            modifier = Modifier.size(21.dp),
-                        )
-                    }
-                    IconButton(
-                        onClick = onSettings,
-                        modifier = Modifier.testTag("settings_button"),
-                    ) {
-                        Icon(
-                            Icons.Default.Settings,
-                            contentDescription = stringResource(CoreR.string.action_settings),
-                            modifier = Modifier.size(21.dp),
-                        )
-                    }
                 }
             } else {
                 LaunchedEffect(Unit) {

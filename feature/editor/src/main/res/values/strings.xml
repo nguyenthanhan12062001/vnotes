@@ -262,4 +262,44 @@
     <string name="editor_open_link">Detected link</string>
     <string name="editor_open_in_browser">Open</string>
     <string name="editor_cd_open_link">Open link in browser</string>
+
+    <string name="editor_menu_dictate">Voice-to-text (offline)</string>
+    <string name="editor_dictation_prompt">Speak now to dictate into your note…</string>
+    <string name="editor_dictation_unavailable">Offline speech recognition is not available on this device.</string>
+    <string name="editor_dictation_inserted">Inserted dictated text.</string>
+
+    <string name="slash_menu_title">Insert block (/)</string>
+    <string name="slash_h1">Heading 1</string>
+    <string name="slash_h2">Heading 2</string>
+    <string name="slash_quote">Quote</string>
+    <string name="slash_callout_note">Callout: Note</string>
+    <string name="slash_callout_tip">Callout: Tip</string>
+    <string name="slash_bullet">Bullet list</string>
+    <string name="slash_numbered">Numbered list</string>
+    <string name="slash_checklist">Convert to checklist</string>
+    <string name="slash_divider">Divider line</string>
+    <string name="slash_table">Insert table</string>
+    <string name="slash_drawing">Add drawing</string>
+    <string name="slash_voice">Record voice memo</string>
+    <string name="slash_link">Insert [[note link]]</string>
+
+    <string name="reader_title">Book Reader</string>
+    <string name="reader_page_counter">%1$d / %2$d</string>
+    <string name="reader_theme_cream">Cream</string>
+    <string name="reader_theme_sepia">Sepia</string>
+    <string name="reader_theme_dark">Dark</string>
+    <string name="reader_theme_amoled">AMOLED</string>
+
+    <string name="zen_timer_cd">Focus timer</string>
+    <string name="zen_timer_start">Start focus timer</string>
+    <string name="zen_timer_pause">Pause focus timer</string>
+    <string name="zen_timer_reset">Reset focus timer</string>
+    <string name="zen_timer_done">Done!</string>
+
+    <string name="carousel_counter">%1$d / %2$d</string>
+    <string name="carousel_zoom_hint">Pinch or double-tap to zoom</string>
+
+    <string name="editor_template_meeting_body">\nMeeting notes — %1$s\n• Attendees: \n• Key points: \n• Action items:\n  - \n</string>
+    <string name="editor_template_daily_body">\nDaily plan — %1$s\nTop priorities:\n1. \n2. \n3. \nEnd-of-day notes:\n</string>
+    <string name="editor_template_table_body">\n| Column 1 | Column 2 | Column 3 |\n| --- | --- | --- |\n| ... | ... | ... |\n| ... | ... | ... |\n</string>
 </resources>

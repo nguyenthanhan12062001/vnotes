@@ -2,6 +2,7 @@ package com.an.notes.feature.settings
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -9,24 +10,42 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.an.notes.core.common.crypto.PasswordCrypto
 import com.an.notes.core.common.model.AppJson
+import com.an.notes.core.common.model.ExportBackupNote
 import com.an.notes.core.common.model.ExportPayload
+import com.an.notes.core.common.rich.RichDocumentCodec
+import com.an.notes.core.common.rich.RichEditorEngine
 import com.an.notes.core.common.settings.AccentTheme
 import com.an.notes.core.common.settings.AppLanguage
 import com.an.notes.core.common.settings.AppStyle
 import com.an.notes.core.common.settings.BottomDockStyle
+import com.an.notes.core.common.settings.CardCornerStyle
+import com.an.notes.core.common.settings.CardDensity
 import com.an.notes.core.common.settings.NoteFont
 import com.an.notes.core.common.settings.PaperPattern
 import com.an.notes.core.common.settings.ThemeMode
 import com.an.notes.core.data.db.NoteEntity
+import com.an.notes.core.data.db.NoteTemplateEntity
+import com.an.notes.core.data.db.NotebookEntity
+import com.an.notes.core.data.media.AttachmentStorage
 import com.an.notes.core.data.repository.NotesRepository
 import com.an.notes.core.data.settings.SettingsStore
+import com.an.notes.core.data.transfer.ImportConflictMode
 import com.an.notes.core.data.transfer.ImportError
 import com.an.notes.core.data.transfer.Transfer
 import com.an.notes.core.ui.text.UiText
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Date
+import java.util.Locale
 
 class SettingsViewModel(
     private val repository: NotesRepository,
@@ -39,6 +58,9 @@ class SettingsViewModel(
     var busy by mutableStateOf(false)
         private set
 
+    private val _insights = MutableStateFlow(InsightsSnapshot())
+    val insights: StateFlow<InsightsSnapshot> = _insights.asStateFlow()
+
     val themeMode: StateFlow<ThemeMode> = settingsStore.themeMode
     val dynamicColor: StateFlow<Boolean> = settingsStore.dynamicColor
     val language: StateFlow<AppLanguage> = settingsStore.language
@@ -49,6 +71,13 @@ class SettingsViewModel(
     val pageFlipSound: StateFlow<Boolean> = settingsStore.pageFlipSound
     val bottomDockStyle: StateFlow<BottomDockStyle> = settingsStore.bottomDockStyle
     val accentTheme: StateFlow<AccentTheme> = settingsStore.accentTheme
+    val trashAutoPurgeDays: StateFlow<Int> = settingsStore.trashAutoPurgeDays
+    val autoBackupTreeUri: StateFlow<String> = settingsStore.autoBackupTreeUri
+    val autoBackupLastAt: StateFlow<Long> = settingsStore.autoBackupLastAt
+    val hasAppPin: StateFlow<Boolean> = settingsStore.hasAppPin
+    val cardDensity: StateFlow<CardDensity> = settingsStore.cardDensity
+    val cardCornerStyle: StateFlow<CardCornerStyle> = settingsStore.cardCornerStyle
+    val showDashboard: StateFlow<Boolean> = settingsStore.showDashboard
 
     fun setThemeMode(mode: ThemeMode) = settingsStore.setThemeMode(mode)
 
@@ -68,6 +97,27 @@ class SettingsViewModel(
 
     fun setBottomDockStyle(style: BottomDockStyle) = settingsStore.setBottomDockStyle(style)
 
+    fun setTrashAutoPurgeDays(days: Int) = settingsStore.setTrashAutoPurgeDays(days)
+
+    fun setAutoBackupTreeUri(uriString: String) = settingsStore.setAutoBackupTreeUri(uriString)
+
+    fun setCardDensity(density: CardDensity) = settingsStore.setCardDensity(density)
+
+    fun setCardCornerStyle(style: CardCornerStyle) = settingsStore.setCardCornerStyle(style)
+
+    fun setShowDashboard(show: Boolean) = settingsStore.setShowDashboard(show)
+
+    fun setAppPin(pin: String): Boolean {
+        val ok = settingsStore.setAppPin(pin)
+        if (ok) message = UiText.res(R.string.settings_app_pin_saved)
+        return ok
+    }
+
+    fun clearAppPin() {
+        settingsStore.clearAppPin()
+        message = UiText.res(R.string.settings_app_pin_removed)
+    }
+
     fun setAccentTheme(accent: AccentTheme) {
         if (accent != AccentTheme.DEFAULT) {
             settingsStore.setDynamicColor(false)
@@ -79,13 +129,71 @@ class SettingsViewModel(
         message = null
     }
 
-    /**
-     * Xuất toàn bộ ghi chú ra file JSON.
-     *
-     * [phrase] rỗng/null: xuất JSON thuần như trước. Có [phrase]: file được mã hoá
-     * AES-256-GCM (PBKDF2-HMAC-SHA256) để không lộ nội dung khi file nằm ở bộ nhớ
-     * dùng chung. Mảng ký tự của mật khẩu luôn được xoá sau khi dùng.
-     */
+    /** Tính toán thống kê viết lách & kiểm tra dung lượng tệp đính kèm dư thừa (100% offline). */
+    fun refreshInsights(context: Context) {
+        val appContext = context.applicationContext
+        viewModelScope.launch {
+            val snap = withContext(Dispatchers.IO) {
+                val notes = runCatching { repository.allActiveAndArchivedNotes() }.getOrDefault(emptyList())
+                val referenced = runCatching { repository.allReferencedAttachmentPaths() }.getOrDefault(emptySet())
+                val totalBytes = AttachmentStorage.totalSizeBytes(appContext)
+                val orphans = AttachmentStorage.findOrphanFiles(appContext, referenced)
+                val orphanBytes = orphans.sumOf { it.length() }
+
+                var totalWords = 0
+                var checklistDone = 0
+                var checklistTotal = 0
+                val zone = ZoneId.systemDefault()
+                val activeDays = HashSet<LocalDate>()
+
+                for (n in notes) {
+                    val day = Instant.ofEpochMilli(n.updatedAt).atZone(zone).toLocalDate()
+                    activeDays.add(day)
+                    if (n.locked) continue
+                    if (n.isChecklist) {
+                        val items = AppJson.decodeChecklist(n.checklist)
+                        checklistTotal += items.size
+                        checklistDone += items.count { it.done }
+                        totalWords += items.sumOf { countWords(it.text) }
+                    } else {
+                        val doc = RichDocumentCodec.decode(n.body)
+                        totalWords += RichEditorEngine.computeStats(doc).words
+                    }
+                    totalWords += countWords(n.title)
+                }
+
+                val streak = computeStreakDays(activeDays, LocalDate.now(zone))
+                InsightsSnapshot(
+                    totalNotes = notes.size,
+                    totalWords = totalWords,
+                    checklistDone = checklistDone,
+                    checklistTotal = checklistTotal,
+                    writingStreakDays = streak,
+                    attachmentSizeBytes = totalBytes,
+                    orphanCount = orphans.size,
+                    orphanSizeBytes = orphanBytes,
+                )
+            }
+            _insights.value = snap
+        }
+    }
+
+    fun cleanOrphanFiles(context: Context) {
+        if (busy) return
+        val appContext = context.applicationContext
+        viewModelScope.launch {
+            busy = true
+            val freed = withContext(Dispatchers.IO) {
+                val referenced = runCatching { repository.allReferencedAttachmentPaths() }.getOrDefault(emptySet())
+                AttachmentStorage.deleteOrphanFiles(appContext, referenced)
+            }
+            busy = false
+            message = UiText.res(R.string.settings_storage_cleaned_msg, formatBytes(freed))
+            refreshInsights(appContext)
+        }
+    }
+
+    /** Xuất toàn bộ ghi chú ra file JSON (giữ tương thích ngược v1). */
     fun export(context: Context, uri: Uri, phrase: String? = null) {
         if (busy) return
         viewModelScope.launch {
@@ -112,32 +220,114 @@ class SettingsViewModel(
             PasswordCrypto.wipe(chars)
             busy = false
             message = result.fold(
-                onSuccess = { export ->
-                    when {
-                        encrypted -> UiText.res(
-                            R.string.settings_export_success_encrypted,
-                            export.exported,
-                        )
-
-                        export.skippedLocked > 0 -> UiText.res(
-                            R.string.settings_export_success_skipped,
-                            export.exported,
-                            export.skippedLocked,
-                        )
-
-                        else -> UiText.res(R.string.settings_export_success, export.exported)
-                    }
-                },
+                onSuccess = { export -> exportSuccessMessage(encrypted, export.exported, export.skippedLocked) },
                 onFailure = { UiText.res(R.string.settings_export_failed) },
             )
         }
     }
 
-    /**
-     * Nhập ghi chú từ file JSON (thuần hoặc đã mã hoá bằng mật khẩu).
-     * File quá lớn bị chặn khi đọc stream, trước khi parse.
-     */
-    fun import(context: Context, uri: Uri, phrase: String? = null) {
+    /** Xuất gói sao lưu đầy đủ `.vnotes` (ZIP) gồm ảnh/bản vẽ/ghi âm/bìa sổ/mẫu. */
+    fun exportZip(context: Context, uri: Uri, phrase: String? = null) {
+        if (busy) return
+        viewModelScope.launch {
+            busy = true
+            val chars = phrase?.toCharArray() ?: CharArray(0)
+            val encrypted = chars.isNotEmpty()
+            val appContext = context.applicationContext
+            val result = runCatching {
+                val rows = repository.exportSnapshot()
+                val notebooks = repository.notebookCoversSnapshot()
+                val templates = repository.templatesSnapshot()
+                val export = Transfer.buildExport(
+                    rows = rows,
+                    notebooks = notebooks,
+                    templates = templates,
+                    includeAttachments = true,
+                    payloadVersion = ExportPayload.ZIP_PAYLOAD_VERSION,
+                )
+                val ok = withContext(Dispatchers.IO) {
+                    val stream = appContext.contentResolver.openOutputStream(uri, "wt")
+                        ?: error("open failed")
+                    stream.use {
+                        Transfer.writeZipBackup(
+                            output = it,
+                            exportResult = export,
+                            attachmentDir = AttachmentStorage.dir(appContext),
+                            phrase = chars.takeIf { c -> c.isNotEmpty() },
+                        )
+                    }
+                }
+                if (!ok) error("zip export failed")
+                export
+            }
+            PasswordCrypto.wipe(chars)
+            busy = false
+            message = result.fold(
+                onSuccess = { export -> exportSuccessMessage(encrypted, export.exported, export.skippedLocked) },
+                onFailure = { UiText.res(R.string.settings_export_failed) },
+            )
+        }
+    }
+
+    /** Chạy ngay một bản tự sao lưu `.vnotes` vào thư mục SAF đã chọn. */
+    fun runAutoBackupNow(context: Context) {
+        val treeUriStr = settingsStore.autoBackupTreeUri.value
+        if (treeUriStr.isBlank() || busy) return
+        val appContext = context.applicationContext
+        viewModelScope.launch {
+            busy = true
+            val result = runCatching {
+                val rows = repository.exportSnapshot()
+                val notebooks = repository.notebookCoversSnapshot()
+                val templates = repository.templatesSnapshot()
+                val export = Transfer.buildExport(
+                    rows = rows,
+                    notebooks = notebooks,
+                    templates = templates,
+                    includeAttachments = true,
+                    payloadVersion = ExportPayload.ZIP_PAYLOAD_VERSION,
+                )
+                val ok = withContext(Dispatchers.IO) {
+                    val treeUri = Uri.parse(treeUriStr)
+                    val docUri = DocumentsContract.buildDocumentUriUsingTree(
+                        treeUri,
+                        DocumentsContract.getTreeDocumentId(treeUri),
+                    )
+                    val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+                    val created = DocumentsContract.createDocument(
+                        appContext.contentResolver,
+                        docUri,
+                        "application/zip",
+                        "vnotes-auto-$stamp.vnotes",
+                    ) ?: return@withContext false
+                    appContext.contentResolver.openOutputStream(created)?.use { out ->
+                        Transfer.writeZipBackup(
+                            output = out,
+                            exportResult = export,
+                            attachmentDir = AttachmentStorage.dir(appContext),
+                            phrase = null,
+                        )
+                    } ?: false
+                }
+                if (!ok) error("auto backup failed")
+                settingsStore.setAutoBackupLastAt(System.currentTimeMillis())
+                export.exported
+            }
+            busy = false
+            message = result.fold(
+                onSuccess = { count -> UiText.res(R.string.settings_auto_backup_success, count) },
+                onFailure = { UiText.res(R.string.settings_auto_backup_failed) },
+            )
+        }
+    }
+
+    /** Nhập ghi chú từ file JSON (tương thích ngược). */
+    fun import(
+        context: Context,
+        uri: Uri,
+        phrase: String? = null,
+        conflictMode: ImportConflictMode = ImportConflictMode.KEEP_BOTH,
+    ) {
         if (busy) return
         viewModelScope.launch {
             busy = true
@@ -154,64 +344,262 @@ class SettingsViewModel(
                     Plan.ImportFailed(ImportError.TOO_LARGE)
                 } else {
                     val raw = String(bytes, Charsets.UTF_8)
-                    // PBKDF2 tốn CPU: chạy ngoài main thread.
                     val plan = withContext(Dispatchers.Default) {
                         Transfer.parseImport(raw, phraseOrNull)
                     }
                     when (plan) {
                         is Transfer.ImportPlan.Failure -> Plan.ImportFailed(plan.error)
-                        is Transfer.ImportPlan.Success -> Plan.Imported(insertAll(plan.notes))
+                        is Transfer.ImportPlan.Success -> {
+                            val summary = importNotesAndExtras(
+                                appContext = appContext,
+                                notes = plan.notes,
+                                notebooks = emptyList(),
+                                templates = emptyList(),
+                                attachmentFiles = emptyMap(),
+                                conflictMode = conflictMode,
+                            )
+                            Plan.Imported(summary)
+                        }
                     }
                 }
             }
             PasswordCrypto.wipe(chars)
             busy = false
-            message = result.fold(
-                onSuccess = { plan ->
-                    when (plan) {
-                        is Plan.Imported -> UiText.res(R.string.settings_import_success, plan.count)
-                        is Plan.ImportFailed -> UiText.res(plan.error.messageRes())
-                    }
-                },
-                onFailure = { UiText.res(R.string.settings_import_failed) },
-            )
+            message = formatImportMessage(result, conflictMode)
+            refreshInsights(context)
         }
     }
 
-    private suspend fun insertAll(notes: List<com.an.notes.core.common.model.ExportBackupNote>): Int {
+    /** Khôi phục từ gói ZIP `.vnotes` hoặc file JSON (hỗ trợ cả bản mã hoá). */
+    fun importBackup(
+        context: Context,
+        uri: Uri,
+        phrase: String? = null,
+        conflictMode: ImportConflictMode = ImportConflictMode.KEEP_BOTH,
+    ) {
+        if (busy) return
+        viewModelScope.launch {
+            busy = true
+            val chars = phrase?.toCharArray() ?: CharArray(0)
+            val phraseOrNull = chars.takeIf { it.isNotEmpty() }
+            val appContext = context.applicationContext
+            val result = runCatching {
+                val bytes = withContext(Dispatchers.IO) {
+                    val stream = appContext.contentResolver.openInputStream(uri)
+                        ?: error("open failed")
+                    stream.use { Transfer.readBounded(it, ExportPayload.MAX_ZIP_IMPORT_BYTES) }
+                }
+                if (bytes == null) {
+                    Plan.ImportFailed(ImportError.TOO_LARGE)
+                } else {
+                    val plan = withContext(Dispatchers.Default) {
+                        Transfer.parseBackupBytes(bytes, phraseOrNull)
+                    }
+                    when (plan) {
+                        is Transfer.ZipImportPlan.Failure -> Plan.ImportFailed(plan.error)
+                        is Transfer.ZipImportPlan.Success -> {
+                            val summary = importNotesAndExtras(
+                                appContext = appContext,
+                                notes = plan.bundle.notes,
+                                notebooks = plan.bundle.notebooks,
+                                templates = plan.bundle.templates,
+                                attachmentFiles = plan.bundle.attachmentFiles,
+                                conflictMode = conflictMode,
+                            )
+                            Plan.Imported(summary)
+                        }
+                    }
+                }
+            }
+            PasswordCrypto.wipe(chars)
+            busy = false
+            message = formatImportMessage(result, conflictMode)
+            refreshInsights(appContext)
+        }
+    }
+
+    private fun exportSuccessMessage(encrypted: Boolean, exported: Int, skippedLocked: Int): UiText = when {
+        encrypted && skippedLocked > 0 -> UiText.res(
+            R.string.settings_export_success_encrypted_skipped,
+            exported,
+            skippedLocked,
+        )
+        encrypted -> UiText.res(
+            R.string.settings_export_success_encrypted,
+            exported,
+        )
+        skippedLocked > 0 -> UiText.res(
+            R.string.settings_export_success_skipped,
+            exported,
+            skippedLocked,
+        )
+        else -> UiText.res(R.string.settings_export_success, exported)
+    }
+
+    private fun formatImportMessage(result: Result<Plan>, conflictMode: ImportConflictMode): UiText =
+        result.fold(
+            onSuccess = { plan ->
+                when (plan) {
+                    is Plan.Imported -> {
+                        if (conflictMode == ImportConflictMode.KEEP_BOTH ||
+                            (plan.summary.skipped == 0 && plan.summary.updated == 0)
+                        ) {
+                            UiText.res(R.string.settings_import_success, plan.summary.inserted)
+                        } else {
+                            UiText.res(
+                                R.string.settings_import_summary_full,
+                                plan.summary.inserted,
+                                plan.summary.skipped,
+                                plan.summary.updated,
+                            )
+                        }
+                    }
+                    is Plan.ImportFailed -> UiText.res(plan.error.messageRes())
+                }
+            },
+            onFailure = { UiText.res(R.string.settings_import_failed) },
+        )
+
+    private suspend fun importNotesAndExtras(
+        appContext: Context,
+        notes: List<ExportBackupNote>,
+        notebooks: List<com.an.notes.core.common.model.ExportNotebookCover>,
+        templates: List<com.an.notes.core.common.model.ExportTemplate>,
+        attachmentFiles: Map<String, ByteArray>,
+        conflictMode: ImportConflictMode,
+    ): ImportSummary {
+        val restoredPaths = HashMap<String, String>()
+        if (attachmentFiles.isNotEmpty()) {
+            withContext(Dispatchers.IO) {
+                attachmentFiles.forEach { (name, bytes) ->
+                    val written = AttachmentStorage.writeImportedAttachment(appContext, name, bytes)
+                    if (written != null) {
+                        restoredPaths[name] = written.absolutePath
+                    }
+                }
+            }
+        }
+
+        val existingByKey = if (conflictMode != ImportConflictMode.KEEP_BOTH) {
+            repository.allActiveAndArchivedNotes()
+                .filter { !it.locked }
+                .associateBy { noteMatchKey(it.title, it.createdAt) }
+        } else {
+            emptyMap()
+        }
+
         val now = System.currentTimeMillis()
-        var imported = 0
+        var inserted = 0
+        var skipped = 0
+        var updated = 0
+
         for (note in notes) {
-            val entity = NoteEntity(
+            val mappedAttachments = note.attachments.mapNotNull { att ->
+                val name = File(att.path).name
+                val newPath = restoredPaths[name] ?: return@mapNotNull null
+                att.copy(path = newPath)
+            }
+            val safeUpdatedAt = if (note.updatedAt > 0L) note.updatedAt else now
+            val existing = existingByKey[noteMatchKey(note.title, note.createdAt)]
+
+            val entityBase = NoteEntity(
+                id = if (conflictMode == ImportConflictMode.UPDATE_NEWER && existing != null) existing.id else 0L,
                 title = note.title,
                 body = note.body,
                 type = note.type,
                 checklist = AppJson.encodeChecklist(note.checklist),
                 tablesJson = AppJson.encodeTables(note.tables),
+                attachmentsJson = AppJson.encodeAttachments(mappedAttachments),
                 color = note.color,
                 fontKey = note.fontKey,
                 notebook = note.notebook,
+                bookmarkColor = note.bookmarkColor.coerceIn(0, 6),
+                washiTape = note.washiTape.coerceIn(0, 6),
+                sticker = note.sticker.take(8),
                 reminderRepeat = note.reminderRepeat,
                 pinned = note.pinned,
                 favorite = note.favorite,
                 archived = note.archived,
                 trashed = false,
                 trashedAt = null,
-                // Ghi chú nhập từ file không giữ trạng thái khoá: khoá của máy khác
-                // không giải mã được trên máy này, và file backup không chứa ciphertext.
                 locked = false,
                 reminderAt = null,
                 createdAt = note.createdAt,
-                updatedAt = if (note.updatedAt > 0L) note.updatedAt else now,
+                updatedAt = safeUpdatedAt,
             )
-            repository.insertImported(entity, note.tags)
-            imported++
+
+            when {
+                conflictMode == ImportConflictMode.SKIP_DUPLICATES && existing != null -> {
+                    skipped++
+                }
+                conflictMode == ImportConflictMode.UPDATE_NEWER && existing != null -> {
+                    if (safeUpdatedAt > existing.updatedAt) {
+                        repository.saveNote(entityBase, note.tags)
+                        updated++
+                    } else {
+                        skipped++
+                    }
+                }
+                else -> {
+                    repository.insertImported(entityBase, note.tags)
+                    inserted++
+                }
+            }
         }
-        return imported
+
+        for (nb in notebooks) {
+            repository.saveNotebookCover(
+                NotebookEntity(
+                    name = nb.name,
+                    coverColor = nb.coverColor,
+                    coverStyle = nb.coverStyle,
+                    spineLabel = nb.spineLabel,
+                ),
+            )
+        }
+        for (tpl in templates) {
+            repository.saveTemplate(
+                NoteTemplateEntity(
+                    name = tpl.name,
+                    title = tpl.title,
+                    body = tpl.body,
+                    type = tpl.type,
+                    checklist = AppJson.encodeChecklist(tpl.checklist),
+                    tablesJson = AppJson.encodeTables(tpl.tables),
+                    color = tpl.color,
+                    fontKey = tpl.fontKey,
+                    createdAt = if (tpl.createdAt > 0L) tpl.createdAt else now,
+                ),
+            )
+        }
+
+        return ImportSummary(inserted = inserted, skipped = skipped, updated = updated)
     }
 
+    private fun noteMatchKey(title: String, createdAt: Long): String =
+        "${title.trim().lowercase(Locale.ROOT)}|$createdAt"
+
+    private fun countWords(text: String): Int {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return 0
+        return trimmed.split(Regex("\\s+")).count { it.isNotBlank() }
+    }
+
+    private fun computeStreakDays(days: Set<LocalDate>, today: LocalDate): Int {
+        if (days.isEmpty()) return 0
+        var cursor = if (today in days) today else today.minusDays(1)
+        var streak = 0
+        while (cursor in days) {
+            streak++
+            cursor = cursor.minusDays(1)
+        }
+        return streak
+    }
+
+    private data class ImportSummary(val inserted: Int, val skipped: Int, val updated: Int)
+
     private sealed interface Plan {
-        data class Imported(val count: Int) : Plan
+        data class Imported(val summary: ImportSummary) : Plan
         data class ImportFailed(val error: ImportError) : Plan
     }
 

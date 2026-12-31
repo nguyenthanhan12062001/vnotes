@@ -262,4 +262,44 @@
     <string name="editor_open_link">Liên kết đã nhận diện</string>
     <string name="editor_open_in_browser">Mở</string>
     <string name="editor_cd_open_link">Mở liên kết trong trình duyệt</string>
+
+    <string name="editor_menu_dictate">Đọc thành chữ (offline)</string>
+    <string name="editor_dictation_prompt">Hãy nói để chèn văn bản vào ghi chú…</string>
+    <string name="editor_dictation_unavailable">Thiết bị chưa có bộ nhận diện giọng nói ngoại tuyến.</string>
+    <string name="editor_dictation_inserted">Đã chèn văn bản vừa đọc.</string>
+
+    <string name="slash_menu_title">Chèn khối nhanh (/)</string>
+    <string name="slash_h1">Tiêu đề 1</string>
+    <string name="slash_h2">Tiêu đề 2</string>
+    <string name="slash_quote">Trích dẫn</string>
+    <string name="slash_callout_note">Hộp ghi chú</string>
+    <string name="slash_callout_tip">Hộp mẹo hay</string>
+    <string name="slash_bullet">Danh sách gạch đầu dòng</string>
+    <string name="slash_numbered">Danh sách đánh số</string>
+    <string name="slash_checklist">Chuyển sang checklist</string>
+    <string name="slash_divider">Đường kẻ phân cách</string>
+    <string name="slash_table">Chèn bảng</string>
+    <string name="slash_drawing">Vẽ tay</string>
+    <string name="slash_voice">Ghi âm</string>
+    <string name="slash_link">Chèn [[liên kết ghi chú]]</string>
+
+    <string name="reader_title">Đọc kiểu sách</string>
+    <string name="reader_page_counter">%1$d / %2$d</string>
+    <string name="reader_theme_cream">Kem</string>
+    <string name="reader_theme_sepia">Sepia</string>
+    <string name="reader_theme_dark">Tối</string>
+    <string name="reader_theme_amoled">AMOLED</string>
+
+    <string name="zen_timer_cd">Đồng hồ tập trung</string>
+    <string name="zen_timer_start">Bắt đầu đếm giờ</string>
+    <string name="zen_timer_pause">Tạm dừng đếm giờ</string>
+    <string name="zen_timer_reset">Đặt lại giờ</string>
+    <string name="zen_timer_done">Xong!</string>
+
+    <string name="carousel_counter">%1$d / %2$d</string>
+    <string name="carousel_zoom_hint">Chụm ngón hoặc chạm đúp để phóng to</string>
+
+    <string name="editor_template_meeting_body">\nBiên bản họp — %1$s\n• Thành phần: \n• Nội dung chính: \n• Việc cần làm tiếp theo:\n  - \n</string>
+    <string name="editor_template_daily_body">\nKế hoạch ngày %1$s\nƯu tiên hàng đầu:\n1. \n2. \n3. \nGhi chú cuối ngày:\n</string>
+    <string name="editor_template_table_body">\n| Cột 1 | Cột 2 | Cột 3 |\n| --- | --- | --- |\n| ... | ... | ... |\n| ... | ... | ... |\n</string>
 </resources>

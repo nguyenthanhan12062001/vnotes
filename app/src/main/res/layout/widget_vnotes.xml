@@ -24,6 +24,18 @@
             android:textStyle="bold" />
 
         <TextView
+            android:id="@+id/widget_btn_search"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="⌕"
+            android:textColor="#2B221A"
+            android:textSize="20sp"
+            android:paddingLeft="8dp"
+            android:paddingRight="8dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp" />
+
+        <TextView
             android:id="@+id/widget_btn_checklist"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

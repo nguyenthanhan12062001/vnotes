@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import com.an.notes.core.ui.locale.AppLocale
 import com.an.notes.di.AppContainer
 import com.an.notes.quick.AppShortcutsHelper
+import com.an.notes.worker.MaintenanceWorker
 
 class NotesApp : Application() {
 
@@ -17,6 +18,7 @@ class NotesApp : Application() {
         container = AppContainer(this)
         syncNotificationChannel()
         AppShortcutsHelper.sync(this, container.settings.language.value)
+        MaintenanceWorker.schedule(this)
     }
 
     /**

@@ -37,6 +37,7 @@ class ReminderScheduler(
                     KEY_NOTE_ID to noteId,
                     KEY_TITLE to title.take(80),
                     KEY_REPEAT to repeatMode.name,
+                    KEY_TRIGGER_AT to triggerAtMillis,
                 ),
             )
             .addTag(TAG)
@@ -56,18 +57,27 @@ class ReminderScheduler(
         const val KEY_NOTE_ID = "note_id"
         const val KEY_TITLE = "note_title"
         const val KEY_REPEAT = "note_repeat"
+        const val KEY_TRIGGER_AT = "note_trigger_at"
         private const val TAG = "note-reminder"
 
-        /** Tính mốc thời gian nhắc tiếp theo dựa trên chu kỳ lặp. */
-        fun nextTriggerMillis(fromMillis: Long, repeatMode: RepeatMode): Long? {
+        /** Tính mốc thời gian nhắc tiếp theo dựa trên chu kỳ lặp, tránh trôi giờ khi bị trễ Doze. */
+        fun nextTriggerMillis(
+            fromMillis: Long,
+            repeatMode: RepeatMode,
+            nowMillis: Long = fromMillis,
+        ): Long? {
             if (repeatMode == RepeatMode.NONE) return null
             val cal = Calendar.getInstance().apply { timeInMillis = fromMillis }
-            when (repeatMode) {
-                RepeatMode.DAILY -> cal.add(Calendar.DAY_OF_YEAR, 1)
-                RepeatMode.WEEKLY -> cal.add(Calendar.WEEK_OF_YEAR, 1)
-                RepeatMode.MONTHLY -> cal.add(Calendar.MONTH, 1)
-                RepeatMode.NONE -> return null
-            }
+            var guard = 0
+            do {
+                when (repeatMode) {
+                    RepeatMode.DAILY -> cal.add(Calendar.DAY_OF_YEAR, 1)
+                    RepeatMode.WEEKLY -> cal.add(Calendar.WEEK_OF_YEAR, 1)
+                    RepeatMode.MONTHLY -> cal.add(Calendar.MONTH, 1)
+                    RepeatMode.NONE -> return null
+                }
+                guard++
+            } while (cal.timeInMillis <= nowMillis && guard < 1000)
             return cal.timeInMillis
         }
     }
