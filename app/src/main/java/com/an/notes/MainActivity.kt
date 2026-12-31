@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -57,6 +58,9 @@ import com.an.notes.core.data.media.AttachmentStorage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -800,7 +804,8 @@ private fun AppLockOverlay(
 ) {
     val context = LocalContext.current
     val activity = context as? FragmentActivity
-    val bioAvailable = remember(context) { BiometricGate.isAvailable(context) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var bioAvailable by remember(context) { mutableStateOf(BiometricGate.isAvailable(context)) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var pinInput by remember { mutableStateOf("") }
     var showPinEntry by remember(bioAvailable, hasPinFallback) { mutableStateOf(!bioAvailable && hasPinFallback) }
@@ -809,9 +814,25 @@ private fun AppLockOverlay(
     val unavailableMsg = stringResource(R.string.app_lock_fail_closed_hint)
     val wrongPinMsg = stringResource(R.string.app_lock_pin_wrong)
 
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val availableNow = BiometricGate.isAvailable(context)
+                if (availableNow != bioAvailable) {
+                    bioAvailable = availableNow
+                    if (availableNow) errorMsg = null
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     fun triggerAuth() {
         errorMsg = null
-        if (activity == null || !BiometricGate.isAvailable(context)) {
+        val availableNow = BiometricGate.isAvailable(context)
+        bioAvailable = availableNow
+        if (activity == null || !availableNow) {
             // Fail-closed: KHÔNG tự động mở khoá khi sinh trắc học không khả dụng.
             if (hasPinFallback) {
                 showPinEntry = true
