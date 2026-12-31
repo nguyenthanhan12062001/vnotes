@@ -23,6 +23,7 @@
     <string name="checklist_widget_label">Danh sách việc nhanh</string>
     <string name="checklist_widget_empty">Chưa có danh sách việc nào. Nhấn ＋ để tạo mới.</string>
     <string name="tablet_select_note_hint">Chọn một ghi chú ở danh sách bên trái hoặc tạo ghi chú mới</string>
+    <string name="reminder_action_snooze_15m">Báo lại 15 phút</string>
     <string name="reminder_action_snooze">Báo lại 1 giờ</string>
     <string name="reminder_action_done">Đã xong</string>
     <string name="app_lock_pin_hint">Nhập mã PIN ứng dụng</string>

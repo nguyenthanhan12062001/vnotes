@@ -21,11 +21,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -61,6 +65,8 @@ import com.an.notes.core.ui.R as CoreR
 import com.an.notes.core.ui.rich.FontPickerList
 import com.an.notes.core.ui.text.asString
 import com.an.notes.core.ui.theme.LocalIsDarkTheme
+import java.text.DateFormat
+import java.util.Date
 
 private enum class SettingsRoute {
     HOME,
@@ -128,13 +134,13 @@ fun SettingsScreen(
     ) { uri -> if (uri != null) vm.export(context, uri, pendingPhrase) }
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
-    ) { uri -> if (uri != null) vm.import(context, uri, pendingPhrase, pendingConflictMode) }
+    ) { uri -> if (uri != null) vm.inspectBackup(context, uri, isZip = false, phrase = pendingPhrase) }
     val exportZipLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip"),
     ) { uri -> if (uri != null) vm.exportZip(context, uri, pendingPhrase) }
     val importZipLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
-    ) { uri -> if (uri != null) vm.importBackup(context, uri, pendingPhrase, pendingConflictMode) }
+    ) { uri -> if (uri != null) vm.inspectBackup(context, uri, isZip = true, phrase = pendingPhrase) }
     val autoBackupFolderLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree(),
     ) { uri ->
@@ -204,6 +210,68 @@ fun SettingsScreen(
                 pendingPhrase = value.ifEmpty { null }
                 showZipImportDialog = false
                 importZipLauncher.launch(IMPORT_ZIP_MIME_TYPES)
+            },
+        )
+    }
+    vm.pendingBackupPreview?.let { preview ->
+        val summary = preview.summary
+        AlertDialog(
+            onDismissRequest = vm::dismissBackupPreview,
+            title = { Text(stringResource(R.string.settings_backup_preview_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_backup_preview_subtitle),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Bullet(
+                        stringResource(
+                            R.string.settings_backup_preview_format,
+                            if (summary.isZipBundle) ".vnotes (ZIP)" else "JSON",
+                        ),
+                    )
+                    Bullet(stringResource(R.string.settings_backup_preview_notes, summary.noteCount))
+                    if (summary.isZipBundle || summary.notebookCount > 0 || summary.templateCount > 0 || summary.attachmentCount > 0) {
+                        Bullet(
+                            stringResource(
+                                R.string.settings_backup_preview_notebooks,
+                                summary.notebookCount,
+                                summary.templateCount,
+                                summary.attachmentCount,
+                            ),
+                        )
+                    }
+                    if (summary.exportedAt > 0L) {
+                        val dateStr = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                            .format(Date(summary.exportedAt))
+                        Bullet(stringResource(R.string.settings_backup_preview_updated, dateStr))
+                    }
+                    if (summary.isEncrypted) {
+                        Bullet(stringResource(R.string.settings_backup_preview_encrypted))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val phrase = pendingPhrase
+                    vm.dismissBackupPreview()
+                    if (preview.isZip) {
+                        vm.importBackup(context, preview.uri, phrase, pendingConflictMode)
+                    } else {
+                        vm.import(context, preview.uri, phrase, pendingConflictMode)
+                    }
+                    pendingPhrase = null
+                }) {
+                    Text(stringResource(R.string.settings_backup_preview_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    vm.dismissBackupPreview()
+                    pendingPhrase = null
+                }) {
+                    Text(stringResource(CoreR.string.action_cancel))
+                }
             },
         )
     }

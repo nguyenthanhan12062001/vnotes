@@ -20,11 +20,15 @@ import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Label
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AlarmAdd
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.PendingActions
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ViewModule
 import androidx.compose.material3.HorizontalDivider
@@ -53,8 +57,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.an.notes.core.common.text.SearchKey
+import com.an.notes.core.common.text.SmartTextAnalyzer
 import com.an.notes.core.data.db.NoteTemplateEntity
 import com.an.notes.core.data.db.NoteWithTags
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private data class PaletteItem(
     val key: String,
@@ -84,6 +92,9 @@ fun CommandPaletteDialog(
     onCycleViewMode: () -> Unit,
     onToggleTheme: () -> Unit,
     onOpenSettings: () -> Unit,
+    onFilterUndone: () -> Unit = {},
+    onImportMarkdown: (() -> Unit)? = null,
+    onCreateSmartReminder: ((String, Long) -> Unit)? = null,
 ) {
     var query by remember { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
@@ -95,34 +106,98 @@ fun CommandPaletteDialog(
     val catTag = stringResource(R.string.cmd_cat_tags)
     val catTemplate = stringResource(R.string.cmd_cat_templates)
     val untitled = stringResource(R.string.notes_graph_untitled)
+    val timeFormat = remember { SimpleDateFormat("HH:mm dd/MM", Locale.getDefault()) }
 
-    val actions = listOf(
-        PaletteItem("a_new", stringResource(R.string.notes_new), null, catAction, Icons.Rounded.Add) {
-            onDismiss(); onNewNote()
-        },
-        PaletteItem("a_chk", stringResource(R.string.notes_new_checklist), null, catAction, Icons.Rounded.Checklist) {
-            onDismiss(); onNewChecklist()
-        },
-        PaletteItem("a_draw", stringResource(R.string.notes_dial_drawing), null, catAction, Icons.Rounded.Draw) {
-            onDismiss(); onNewDrawing()
-        },
-        PaletteItem("a_graph", stringResource(R.string.notes_graph_title), null, catAction, Icons.Outlined.Hub) {
-            onDismiss(); onOpenGraph()
-        },
-        PaletteItem("a_view", stringResource(R.string.cmd_action_cycle_view), null, catAction, Icons.Rounded.ViewModule) {
-            onDismiss(); onCycleViewMode()
-        },
-        PaletteItem("a_theme", stringResource(R.string.cmd_action_toggle_theme), null, catAction, Icons.Rounded.DarkMode) {
-            onDismiss(); onToggleTheme()
-        },
-        PaletteItem("a_set", stringResource(R.string.drawer_settings), null, catAction, Icons.Outlined.Settings) {
-            onDismiss(); onOpenSettings()
-        },
-    )
+    val longestNote = remember(notes) {
+        notes.asSequence().filter { !it.note.trashed && !it.note.locked }.maxByOrNull { it.note.wordCount }
+    }
+    val smartReminder = remember(query) {
+        if (query.trim().length >= 4) SmartTextAnalyzer.extractSuggestedReminder(query) else null
+    }
+    val smartReminderLabel = smartReminder?.let {
+        stringResource(R.string.cmd_natural_create_reminder, query.trim(), timeFormat.format(Date(it.triggerAtMillis)))
+    }
+
+    val actions = buildList {
+        add(
+            PaletteItem("a_new", stringResource(R.string.notes_new), null, catAction, Icons.Rounded.Add) {
+                onDismiss(); onNewNote()
+            },
+        )
+        add(
+            PaletteItem("a_chk", stringResource(R.string.notes_new_checklist), null, catAction, Icons.Rounded.Checklist) {
+                onDismiss(); onNewChecklist()
+            },
+        )
+        add(
+            PaletteItem("a_draw", stringResource(R.string.notes_dial_drawing), null, catAction, Icons.Rounded.Draw) {
+                onDismiss(); onNewDrawing()
+            },
+        )
+        add(
+            PaletteItem("a_undone", stringResource(R.string.cmd_action_filter_undone), null, catAction, Icons.Rounded.PendingActions) {
+                onDismiss(); onFilterUndone()
+            },
+        )
+        if (longestNote != null) {
+            add(
+                PaletteItem(
+                    "a_longest",
+                    stringResource(R.string.cmd_action_open_longest),
+                    longestNote.note.title.ifBlank { untitled },
+                    catAction,
+                    Icons.Rounded.MenuBook,
+                ) {
+                    onDismiss(); onOpenNote(longestNote.note.id)
+                },
+            )
+        }
+        if (onImportMarkdown != null) {
+            add(
+                PaletteItem("a_md", stringResource(R.string.cmd_action_import_md), null, catAction, Icons.Rounded.Code) {
+                    onDismiss(); onImportMarkdown()
+                },
+            )
+        }
+        add(
+            PaletteItem("a_graph", stringResource(R.string.notes_graph_title), null, catAction, Icons.Outlined.Hub) {
+                onDismiss(); onOpenGraph()
+            },
+        )
+        add(
+            PaletteItem("a_view", stringResource(R.string.cmd_action_cycle_view), null, catAction, Icons.Rounded.ViewModule) {
+                onDismiss(); onCycleViewMode()
+            },
+        )
+        add(
+            PaletteItem("a_theme", stringResource(R.string.cmd_action_toggle_theme), null, catAction, Icons.Rounded.DarkMode) {
+                onDismiss(); onToggleTheme()
+            },
+        )
+        add(
+            PaletteItem("a_set", stringResource(R.string.drawer_settings), null, catAction, Icons.Outlined.Settings) {
+                onDismiss(); onOpenSettings()
+            },
+        )
+    }
 
     val needle = remember(query) { SearchKey.normalize(query) }
-    val items = remember(needle, notes, notebooks, tags, templates) {
+    val items = remember(needle, notes, notebooks, tags, templates, smartReminder, smartReminderLabel) {
         val out = mutableListOf<PaletteItem>()
+        if (smartReminder != null && smartReminderLabel != null && onCreateSmartReminder != null) {
+            out += PaletteItem(
+                key = "smart_reminder",
+                title = smartReminderLabel,
+                subtitle = null,
+                category = catAction,
+                icon = Icons.Rounded.AlarmAdd,
+                onClick = {
+                    val text = query.trim()
+                    onDismiss()
+                    onCreateSmartReminder(text, smartReminder.triggerAtMillis)
+                },
+            )
+        }
         out += actions.filter { needle.isEmpty() || SearchKey.matches(SearchKey.normalize(it.title), needle) }
 
         val activeNotes = notes.filter { !it.note.trashed }

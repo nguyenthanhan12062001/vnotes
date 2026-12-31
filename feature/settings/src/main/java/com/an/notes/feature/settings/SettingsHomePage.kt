@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DashboardCustomize
 import androidx.compose.material.icons.filled.FontDownload
 import androidx.compose.material.icons.filled.Info
@@ -21,8 +22,11 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PieChart
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -49,8 +53,19 @@ import com.an.notes.core.common.settings.BottomDockStyle
 import com.an.notes.core.common.settings.NoteFont
 import com.an.notes.core.common.settings.PaperPattern
 import com.an.notes.core.common.settings.ThemeMode
+import com.an.notes.core.common.text.SearchKey
 import com.an.notes.core.ui.R as CoreR
 import com.an.notes.core.ui.theme.AppFonts
+
+private data class SettingsSearchEntry(
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val title: String,
+    val subtitle: String,
+    val keywords: String,
+    val badgeText: String? = null,
+    val testTag: String? = null,
+    val onClick: () -> Unit,
+)
 
 /** Trang chính (Hub) của Cài đặt với 3 nhóm rõ ràng và thẻ tóm tắt nhanh. */
 @Composable
@@ -125,6 +140,157 @@ fun SettingsHomePage(
             R.string.settings_storage_summary_clean,
             formatBytes(insights.attachmentSizeBytes),
         )
+    }
+
+    var searchQuery by remember { mutableStateOf("") }
+    val appearanceTitle = stringResource(R.string.settings_nav_appearance)
+    val layoutTitle = stringResource(R.string.settings_nav_layout)
+    val fontTitle = stringResource(R.string.settings_nav_font)
+    val languageTitle = stringResource(R.string.settings_section_language)
+    val securityTitle = stringResource(R.string.settings_section_security)
+    val securitySub = stringResource(R.string.settings_security_temp_disabled_summary)
+    val securityBadge = stringResource(R.string.settings_security_temp_disabled_badge)
+    val backupTitle = stringResource(R.string.settings_nav_backup)
+    val storageTitle = stringResource(R.string.settings_nav_storage)
+    val privacyTitle = stringResource(R.string.settings_section_privacy)
+    val privacySub = stringResource(R.string.settings_nav_privacy_summary)
+    val aboutTitle = stringResource(R.string.settings_about_open)
+    val aboutSub = stringResource(R.string.settings_about_desc)
+
+    val allEntries = remember(
+        themeLabel,
+        accentLabel,
+        styleLabel,
+        dockLabel,
+        defaultFont,
+        languageLabel,
+        backupSummary,
+        storageSummary,
+    ) {
+        listOf(
+            SettingsSearchEntry(
+                icon = Icons.Default.Palette,
+                title = appearanceTitle,
+                subtitle = "$themeLabel • $accentLabel",
+                keywords = "theme dark light amoled sepia accent dynamic color mau sac giao dien sang toi",
+                testTag = "settings_nav_appearance",
+                onClick = onOpenAppearance,
+            ),
+            SettingsSearchEntry(
+                icon = Icons.Default.DashboardCustomize,
+                title = layoutTitle,
+                subtitle = "$styleLabel • $dockLabel",
+                keywords = "layout notebook paper pattern kraft vintage dock floating bento dashboard corner density bo cuc so tay giay",
+                testTag = "settings_nav_layout",
+                onClick = onOpenLayout,
+            ),
+            SettingsSearchEntry(
+                icon = Icons.Default.FontDownload,
+                title = fontTitle,
+                subtitle = defaultFont.displayName,
+                keywords = "font typography text chu phong chu",
+                testTag = "settings_font_picker_button",
+                onClick = onOpenFontPicker,
+            ),
+            SettingsSearchEntry(
+                icon = Icons.Default.Language,
+                title = languageTitle,
+                subtitle = languageLabel,
+                keywords = "language vietnamese english tieng viet anh ngon ngu",
+                testTag = "settings_nav_language",
+                onClick = onOpenLanguageDialog,
+            ),
+            SettingsSearchEntry(
+                icon = Icons.Default.Lock,
+                title = securityTitle,
+                subtitle = securitySub,
+                keywords = "security lock pin biometric aes bao mat khoa ma pin",
+                badgeText = securityBadge,
+                testTag = "settings_nav_security",
+                onClick = onOpenSecurity,
+            ),
+            SettingsSearchEntry(
+                icon = Icons.Default.CloudDone,
+                title = backupTitle,
+                subtitle = backupSummary,
+                keywords = "backup restore export import zip json vnotes trash purge saf sao luu khoi phuc thung rac",
+                testTag = "settings_nav_backup",
+                onClick = onOpenBackup,
+            ),
+            SettingsSearchEntry(
+                icon = Icons.Default.PieChart,
+                title = storageTitle,
+                subtitle = storageSummary,
+                keywords = "storage insights orphan clean words notes streak dung luong thong ke don rac",
+                testTag = "settings_nav_storage",
+                onClick = onOpenStorage,
+            ),
+            SettingsSearchEntry(
+                icon = Icons.Default.Shield,
+                title = privacyTitle,
+                subtitle = privacySub,
+                keywords = "privacy offline permissions quyen rieng tu ngoai tuyen",
+                testTag = "settings_nav_privacy",
+                onClick = onOpenPrivacyDialog,
+            ),
+            SettingsSearchEntry(
+                icon = Icons.Default.Info,
+                title = aboutTitle,
+                subtitle = aboutSub,
+                keywords = "about version license opensource gioi thieu phien ban",
+                testTag = "settings_nav_about",
+                onClick = onAbout,
+            ),
+        )
+    }
+
+    OutlinedTextField(
+        value = searchQuery,
+        onValueChange = { searchQuery = it },
+        placeholder = { Text(stringResource(R.string.settings_search_hint)) },
+        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+        trailingIcon = {
+            if (searchQuery.isNotEmpty()) {
+                IconButton(onClick = { searchQuery = "" }) {
+                    Icon(Icons.Default.Close, contentDescription = stringResource(CoreR.string.action_close))
+                }
+            }
+        },
+        singleLine = true,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_search_input"),
+    )
+
+    val normQuery = SearchKey.normalize(searchQuery)
+    if (normQuery.isNotEmpty()) {
+        val matched = allEntries.filter { entry ->
+            SearchKey.normalize("${entry.title} ${entry.subtitle} ${entry.keywords}").contains(normQuery)
+        }
+        if (matched.isEmpty()) {
+            Text(
+                text = stringResource(R.string.settings_search_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 16.dp),
+            )
+        } else {
+            SettingsGroupCard(innerPaddingVertical = true) {
+                matched.forEachIndexed { idx, entry ->
+                    SettingsNavRow(
+                        icon = entry.icon,
+                        title = entry.title,
+                        subtitle = entry.subtitle,
+                        badgeText = entry.badgeText,
+                        onClick = entry.onClick,
+                        testTag = entry.testTag,
+                    )
+                    if (idx < matched.lastIndex) SettingsInsetDivider()
+                }
+            }
+        }
+        return
     }
 
     QuickPulseCard(insights = insights, onClick = onOpenStorage)

@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.PushPin
@@ -49,8 +50,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.an.notes.core.common.cache.NoteParseCache
 import com.an.notes.core.common.rich.RichDocumentCodec
 import com.an.notes.core.data.db.NoteWithTags
+import com.an.notes.core.ui.locale.LocalAppLanguage
+import com.an.notes.core.ui.locale.ProvideAppLocale
 import com.an.notes.core.ui.theme.LocalCardCornerStyle
 import com.an.notes.core.ui.theme.cardCornerRadius
 import com.an.notes.core.ui.theme.noteBorderColor
@@ -72,6 +76,7 @@ fun KanbanNotesView(
     onNoteClick: (NoteWithTags) -> Unit,
     onMoveToNotebook: (Long, String) -> Unit,
     contentPadding: PaddingValues = PaddingValues(bottom = 120.dp),
+    onToggleChecklistItem: ((Long, String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     var groupMode by remember { mutableStateOf(KanbanGroupMode.NOTEBOOK) }
@@ -217,6 +222,7 @@ fun KanbanNotesView(
                                             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                             onMoveToNotebook(row.note.id, targetNb)
                                         },
+                                        onToggleChecklistItem = onToggleChecklistItem,
                                     )
                                 }
                             }
@@ -235,11 +241,18 @@ private fun KanbanCard(
     moveTargets: List<Pair<String, String>>,
     onClick: () -> Unit,
     onMove: (String) -> Unit,
+    onToggleChecklistItem: ((Long, String) -> Unit)? = null,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val appLanguage = LocalAppLanguage.current
     val corner = cardCornerRadius(LocalCardCornerStyle.current)
     val checkTotal = if (row.note.locked) 0 else row.note.checklistTotal
     val checkDone = if (row.note.locked) 0 else row.note.checklistDone
+    val nextUndone = remember(row.note.id, row.note.updatedAt, row.note.checklist, row.note.locked, checkDone, checkTotal) {
+        if (row.note.locked || checkTotal <= 0 || checkDone >= checkTotal) null
+        else NoteParseCache.checklist(row.note.id, row.note.updatedAt, row.note.checklist)
+            .firstOrNull { !it.done }
+    }
     val preview = remember(row.note.previewText, row.note.body, row.note.locked) {
         when {
             row.note.locked -> ""
@@ -296,14 +309,16 @@ private fun KanbanCard(
                             )
                         }
                         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                            moveTargets.filter { it.first != row.note.notebook.trim() }.forEach { (value, label) ->
-                                DropdownMenuItem(
-                                    text = { Text(label) },
-                                    onClick = {
-                                        menuExpanded = false
-                                        onMove(value)
-                                    },
-                                )
+                            ProvideAppLocale(language = appLanguage) {
+                                moveTargets.filter { it.first != row.note.notebook.trim() }.forEach { (value, label) ->
+                                    DropdownMenuItem(
+                                        text = { Text(label) },
+                                        onClick = {
+                                            menuExpanded = false
+                                            onMove(value)
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
@@ -322,6 +337,7 @@ private fun KanbanCard(
             if (checkTotal > 0) {
                 Spacer(Modifier.height(6.dp))
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
@@ -330,7 +346,20 @@ private fun KanbanCard(
                         text = "$checkDone/$checkTotal",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f),
                     )
+                    if (nextUndone != null && onToggleChecklistItem != null) {
+                        IconButton(
+                            onClick = { onToggleChecklistItem(row.note.id, nextUndone.id) },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircleOutline,
+                                contentDescription = stringResource(R.string.reminder_mark_done),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
                 }
                 Spacer(Modifier.height(3.dp))
                 LinearProgressIndicator(

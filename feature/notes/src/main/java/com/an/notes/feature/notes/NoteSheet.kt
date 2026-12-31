@@ -19,8 +19,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircleOutline
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.FolderOpen
@@ -28,6 +30,7 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.RestoreFromTrash
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Unarchive
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -62,6 +65,9 @@ fun SheetActions(
     onPickColor: ((Int) -> Unit)? = null,
     onMoveNotebook: (() -> Unit)? = null,
     onStartSelect: (() -> Unit)? = null,
+    onQuickTonightReminder: (() -> Unit)? = null,
+    onQuickTomorrowReminder: (() -> Unit)? = null,
+    onCopyText: (() -> Unit)? = null,
 ) {
     val note = row.note
     Column(
@@ -151,6 +157,27 @@ fun SheetActions(
                 icon = if (note.archived) Icons.Default.Unarchive else Icons.Default.Archive,
                 onClick = { onAction(NoteAction.TOGGLE_ARCHIVE) },
             )
+            if (onQuickTonightReminder != null) {
+                SheetItem(
+                    label = stringResource(R.string.notes_sheet_tonight_reminder),
+                    icon = Icons.Default.Bedtime,
+                    onClick = onQuickTonightReminder,
+                )
+            }
+            if (onQuickTomorrowReminder != null) {
+                SheetItem(
+                    label = stringResource(R.string.notes_sheet_tomorrow_reminder),
+                    icon = Icons.Default.WbSunny,
+                    onClick = onQuickTomorrowReminder,
+                )
+            }
+            if (!note.locked && onCopyText != null) {
+                SheetItem(
+                    label = stringResource(R.string.notes_sheet_copy_text),
+                    icon = Icons.Default.ContentCopy,
+                    onClick = onCopyText,
+                )
+            }
             if (onMoveNotebook != null) {
                 SheetItem(
                     label = stringResource(R.string.notes_sheet_notebook),

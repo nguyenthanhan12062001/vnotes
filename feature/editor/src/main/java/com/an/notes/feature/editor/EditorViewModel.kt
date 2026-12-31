@@ -23,7 +23,9 @@ import com.an.notes.core.common.rich.RichSpanStyle
 import com.an.notes.core.common.settings.NoteFont
 import com.an.notes.core.common.settings.RepeatMode
 import java.util.Locale
+import com.an.notes.core.common.text.MarkdownDetector
 import com.an.notes.core.common.text.Sanitizer
+import com.an.notes.core.common.text.SmartTextAnalyzer
 import com.an.notes.core.data.db.NoteEntity
 import com.an.notes.core.data.db.NoteRevisionEntity
 import com.an.notes.core.data.db.NoteTemplateEntity
@@ -36,6 +38,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import java.util.UUID
+
+enum class MarkdownViewMode { OFF, SOURCE, RENDERED }
 
 data class EditorUiState(
     val id: Long = 0L,
@@ -65,6 +69,8 @@ data class EditorUiState(
     val updatedAt: Long = 0L,
     val loaded: Boolean = false,
     val preview: Boolean = false,
+    val markdownMode: MarkdownViewMode = MarkdownViewMode.OFF,
+    val markdownDetected: Boolean = false,
     val typingStyle: InlineStyleMask = InlineStyleMask(),
     val copiedStyle: InlineStyleMask? = null,
     val canUndo: Boolean = false,
@@ -76,6 +82,7 @@ data class EditorUiState(
     val isChecklist: Boolean get() = type == NoteEntity.TYPE_CHECKLIST
     val contentHidden: Boolean get() = locked && !unlocked
     val noteFont: NoteFont? get() = NoteFont.fromName(fontKey)
+    val isMarkdownMode: Boolean get() = markdownMode != MarkdownViewMode.OFF
 }
 
 class EditorViewModel(
@@ -87,6 +94,7 @@ class EditorViewModel(
     private val initialTemplateId: Long = 0L,
     private val initialTitle: String = "",
     private val initialBody: String = "",
+    private val initialReminderAt: Long = 0L,
 ) : ViewModel() {
 
     val revisionsFlow: Flow<List<NoteRevisionEntity>> =
@@ -96,6 +104,8 @@ class EditorViewModel(
 
     val allNotesFlow = repository.observeAll()
 
+    val allTagsFlow = repository.observeTags()
+
     var state by mutableStateOf(EditorUiState())
         private set
 
@@ -104,7 +114,10 @@ class EditorViewModel(
 
     private val undoStack = ArrayDeque<RichDocument>()
     private val redoStack = ArrayDeque<RichDocument>()
+    private val mdUndoStack = ArrayDeque<String>()
+    private val mdRedoStack = ArrayDeque<String>()
     private var lastUndoPushMs = 0L
+    private var lastUndoWasDebounced = false
 
     init {
         load()
@@ -150,10 +163,23 @@ class EditorViewModel(
             } else {
                 emptyList()
             }
-            val initDoc = if (initialBody.isNotBlank()) RichDocumentCodec.decode(initialBody) else RichDocument()
+            val initReminder = if (initialReminderAt > 0L) initialReminderAt else null
+            val initIsMd = initialType != NoteEntity.TYPE_CHECKLIST &&
+                initialBody.isNotBlank() &&
+                !RichDocumentCodec.isEncoded(initialBody) &&
+                MarkdownDetector.looksLikeMarkdown(initialBody)
+            val initDoc = when {
+                initIsMd -> RichDocument(text = initialBody)
+                initialBody.isNotBlank() -> RichDocumentCodec.decode(initialBody)
+                else -> RichDocument()
+            }
             state = EditorUiState(
                 title = initialTitle.take(Sanitizer.MAX_TITLE),
-                body = if (initialBody.isNotBlank()) RichDocumentCodec.encode(initDoc) else "",
+                body = when {
+                    initIsMd -> initialBody.take(Sanitizer.MAX_BODY)
+                    initialBody.isNotBlank() -> RichDocumentCodec.encode(initDoc)
+                    else -> ""
+                },
                 richDoc = initDoc,
                 type = if (initialType == NoteEntity.TYPE_CHECKLIST) {
                     NoteEntity.TYPE_CHECKLIST
@@ -161,6 +187,9 @@ class EditorViewModel(
                     NoteEntity.TYPE_TEXT
                 },
                 items = startItems,
+                reminderAt = initReminder,
+                markdownMode = if (initIsMd) MarkdownViewMode.RENDERED else MarkdownViewMode.OFF,
+                markdownDetected = initIsMd,
                 createdAt = now,
                 updatedAt = now,
                 loaded = true,
@@ -179,7 +208,12 @@ class EditorViewModel(
             }
             val n = row.note
             cipherPayload = if (n.locked) n.body else ""
-            val decodedDoc = if (n.locked) RichDocument() else RichDocumentCodec.decode(n.body)
+            val isMd = !n.locked && !n.isChecklist && !RichDocumentCodec.isEncoded(n.body) && MarkdownDetector.looksLikeMarkdown(n.body)
+            val decodedDoc = when {
+                n.locked -> RichDocument()
+                isMd -> RichDocument(text = n.body)
+                else -> RichDocumentCodec.decode(n.body)
+            }
             state = EditorUiState(
                 id = n.id,
                 title = n.title,
@@ -203,6 +237,8 @@ class EditorViewModel(
                 unlocked = !n.locked,
                 reminderAt = n.reminderAt,
                 reminderRepeat = RepeatMode.fromName(n.reminderRepeat),
+                markdownMode = if (isMd) MarkdownViewMode.RENDERED else MarkdownViewMode.OFF,
+                markdownDetected = isMd,
                 createdAt = n.createdAt,
                 updatedAt = n.updatedAt,
                 loaded = true,
@@ -252,8 +288,121 @@ class EditorViewModel(
         if (result.document != current) {
             pushUndoSnapshot(current, debounced = true)
             updateRichDocument(result.document)
+            val isPlain = result.document.spans.isEmpty() && result.document.paragraphs.all { it.isDefault }
+            val detected = isPlain && MarkdownDetector.looksLikeMarkdown(result.document.text)
+            if (detected != state.markdownDetected) {
+                state = state.copy(markdownDetected = detected)
+            }
         }
         return result
+    }
+
+    // ---------- Chế độ Markdown (.md) linh hoạt (Gốc / Hiển thị / Chuyển Rich Text) ----------
+
+    fun setMarkdownMode(mode: MarkdownViewMode) {
+        if (state.contentHidden || state.isChecklist) return
+        if (mode == MarkdownViewMode.OFF) {
+            convertMarkdownToRichText()
+            return
+        }
+        if (state.markdownMode == MarkdownViewMode.OFF) {
+            val raw = state.richDoc.text
+            undoStack.clear()
+            redoStack.clear()
+            mdUndoStack.clear()
+            mdRedoStack.clear()
+            state = state.copy(
+                body = raw,
+                richDoc = RichDocument(text = raw),
+                markdownMode = mode,
+                markdownDetected = true,
+                preview = false,
+                canUndo = false,
+                canRedo = false,
+            )
+        } else {
+            state = state.copy(markdownMode = mode, preview = false)
+        }
+    }
+
+    fun updateMarkdownSource(raw: String) {
+        if (state.contentHidden || !state.isMarkdownMode) return
+        val clamped = raw.take(Sanitizer.MAX_BODY)
+        if (clamped == state.body) return
+        pushMdUndoSnapshot(state.body, debounced = true)
+        state = state.copy(
+            body = clamped,
+            richDoc = RichDocument(text = clamped),
+            markdownDetected = true,
+            canUndo = mdUndoStack.isNotEmpty(),
+            canRedo = mdRedoStack.isNotEmpty(),
+        )
+    }
+
+    fun toggleMarkdownTaskLine(lineIndex: Int) {
+        if (state.contentHidden || !state.isMarkdownMode) return
+        val next = MarkdownDetector.toggleTaskAtLine(state.body, lineIndex)
+        if (next == state.body) return
+        pushMdUndoSnapshot(state.body, debounced = false)
+        state = state.copy(
+            body = next,
+            richDoc = RichDocument(text = next),
+            canUndo = mdUndoStack.isNotEmpty(),
+            canRedo = mdRedoStack.isNotEmpty(),
+        )
+    }
+
+    fun convertMarkdownToRichText() {
+        if (state.contentHidden) return
+        val raw = if (state.isMarkdownMode) state.body else state.richDoc.text
+        val decoded = RichDocumentCodec.decode(raw)
+        mdUndoStack.clear()
+        mdRedoStack.clear()
+        state = state.copy(
+            markdownMode = MarkdownViewMode.OFF,
+            markdownDetected = false,
+            richDoc = decoded,
+            body = RichDocumentCodec.encode(decoded),
+            canUndo = undoStack.isNotEmpty(),
+            canRedo = redoStack.isNotEmpty(),
+        )
+    }
+
+    fun importMarkdownContent(fileName: String?, content: String) {
+        if (state.contentHidden) return
+        val clean = content.replace("\r\n", "\n").take(Sanitizer.MAX_BODY)
+        val suggestedTitle = if (state.title.isBlank()) {
+            MarkdownDetector.suggestTitleFromMarkdown(fileName, clean)
+        } else {
+            state.title
+        }
+        undoStack.clear()
+        redoStack.clear()
+        mdUndoStack.clear()
+        mdRedoStack.clear()
+        state = state.copy(
+            type = NoteEntity.TYPE_TEXT,
+            title = suggestedTitle,
+            body = clean,
+            richDoc = RichDocument(text = clean),
+            markdownMode = MarkdownViewMode.RENDERED,
+            markdownDetected = true,
+            preview = false,
+            canUndo = false,
+            canRedo = false,
+            message = UiText.res(R.string.editor_md_imported),
+        )
+    }
+
+    private fun pushMdUndoSnapshot(snapshot: String, debounced: Boolean) {
+        val now = System.currentTimeMillis()
+        if (debounced && lastUndoWasDebounced && mdUndoStack.isNotEmpty() && now - lastUndoPushMs < 700L) return
+        if (mdUndoStack.lastOrNull() == snapshot) return
+        mdUndoStack.addLast(snapshot)
+        while (mdUndoStack.size > MAX_UNDO_STEPS) mdUndoStack.removeFirst()
+        mdRedoStack.clear()
+        lastUndoPushMs = now
+        lastUndoWasDebounced = debounced
     }
 
     fun syncTypingStyleFromCursor(selStart: Int, selEnd: Int) {
@@ -479,6 +628,23 @@ class EditorViewModel(
 
     fun insertSnippet(snippet: String, selStart: Int, selEnd: Int): RichEditResult {
         if (state.contentHidden || snippet.isEmpty()) return RichEditResult(state.richDoc, selStart, selEnd)
+        if (state.isMarkdownMode) {
+            val cur = state.body
+            val s = selStart.coerceIn(0, cur.length)
+            val e = selEnd.coerceIn(s, cur.length)
+            val next = (cur.substring(0, s) + snippet + cur.substring(e)).take(Sanitizer.MAX_BODY)
+            val cursor = (s + snippet.length).coerceIn(0, next.length)
+            pushMdUndoSnapshot(cur, debounced = false)
+            val nextDoc = RichDocument(text = next)
+            state = state.copy(
+                body = next,
+                richDoc = nextDoc,
+                markdownDetected = true,
+                canUndo = mdUndoStack.isNotEmpty(),
+                canRedo = mdRedoStack.isNotEmpty(),
+            )
+            return RichEditResult(nextDoc, cursor, cursor)
+        }
         pushUndoSnapshot(state.richDoc, debounced = false)
         val result = RichEditorEngine.insertTextAt(
             doc = state.richDoc,
@@ -493,6 +659,23 @@ class EditorViewModel(
 
     fun replaceMatch(range: IntRange, replacement: String): RichEditResult {
         if (state.contentHidden) return RichEditResult(state.richDoc, range.first, range.first)
+        if (state.isMarkdownMode) {
+            val cur = state.body
+            val s = range.first.coerceIn(0, cur.length)
+            val e = (range.last + 1).coerceIn(s, cur.length)
+            val next = (cur.substring(0, s) + replacement + cur.substring(e)).take(Sanitizer.MAX_BODY)
+            val cursor = (s + replacement.length).coerceIn(0, next.length)
+            pushMdUndoSnapshot(cur, debounced = false)
+            val nextDoc = RichDocument(text = next)
+            state = state.copy(
+                body = next,
+                richDoc = nextDoc,
+                markdownDetected = true,
+                canUndo = mdUndoStack.isNotEmpty(),
+                canRedo = mdRedoStack.isNotEmpty(),
+            )
+            return RichEditResult(nextDoc, cursor, cursor)
+        }
         pushUndoSnapshot(state.richDoc, debounced = false)
         val result = RichEditorEngine.replaceRange(state.richDoc, range, replacement)
         updateRichDocument(result.document)
@@ -501,6 +684,22 @@ class EditorViewModel(
 
     fun replaceAllMatches(query: String, replacement: String): Int {
         if (state.contentHidden || query.isEmpty()) return 0
+        if (state.isMarkdownMode) {
+            val cur = state.body
+            val (updatedDoc, count) = RichEditorEngine.replaceAll(RichDocument(text = cur), query, replacement, ignoreCase = true)
+            if (count > 0) {
+                val next = updatedDoc.text.take(Sanitizer.MAX_BODY)
+                pushMdUndoSnapshot(cur, debounced = false)
+                state = state.copy(
+                    body = next,
+                    richDoc = RichDocument(text = next),
+                    markdownDetected = true,
+                    canUndo = mdUndoStack.isNotEmpty(),
+                    canRedo = mdRedoStack.isNotEmpty(),
+                )
+            }
+            return count
+        }
         val (updated, count) = RichEditorEngine.replaceAll(state.richDoc, query, replacement, ignoreCase = true)
         if (count > 0) {
             pushUndoSnapshot(state.richDoc, debounced = false)
@@ -562,7 +761,20 @@ class EditorViewModel(
     }
 
     fun undo() {
-        if (state.contentHidden || undoStack.isEmpty()) return
+        if (state.contentHidden) return
+        if (state.isMarkdownMode) {
+            if (mdUndoStack.isEmpty()) return
+            val prev = mdUndoStack.removeLast()
+            mdRedoStack.addLast(state.body)
+            state = state.copy(
+                body = prev,
+                richDoc = RichDocument(text = prev),
+                canUndo = mdUndoStack.isNotEmpty(),
+                canRedo = mdRedoStack.isNotEmpty(),
+            )
+            return
+        }
+        if (undoStack.isEmpty()) return
         val prev = undoStack.removeLast()
         redoStack.addLast(state.richDoc)
         state = state.copy(
@@ -574,7 +786,20 @@ class EditorViewModel(
     }
 
     fun redo() {
-        if (state.contentHidden || redoStack.isEmpty()) return
+        if (state.contentHidden) return
+        if (state.isMarkdownMode) {
+            if (mdRedoStack.isEmpty()) return
+            val next = mdRedoStack.removeLast()
+            mdUndoStack.addLast(state.body)
+            state = state.copy(
+                body = next,
+                richDoc = RichDocument(text = next),
+                canUndo = mdUndoStack.isNotEmpty(),
+                canRedo = mdRedoStack.isNotEmpty(),
+            )
+            return
+        }
+        if (redoStack.isEmpty()) return
         val next = redoStack.removeLast()
         undoStack.addLast(state.richDoc)
         state = state.copy(
@@ -605,7 +830,7 @@ class EditorViewModel(
 
     private fun pushUndoSnapshot(snapshot: RichDocument, debounced: Boolean) {
         val now = System.currentTimeMillis()
-        if (debounced && undoStack.isNotEmpty() && now - lastUndoPushMs < 700L) {
+        if (debounced && lastUndoWasDebounced && undoStack.isNotEmpty() && now - lastUndoPushMs < 700L) {
             return
         }
         if (undoStack.lastOrNull() == snapshot) return
@@ -615,6 +840,7 @@ class EditorViewModel(
         }
         redoStack.clear()
         lastUndoPushMs = now
+        lastUndoWasDebounced = debounced
     }
 
     private fun updateRichDocument(
@@ -670,6 +896,31 @@ class EditorViewModel(
     fun removeItem(id: String) {
         if (state.contentHidden) return
         state = state.copy(items = state.items.filterNot { it.id == id })
+    }
+
+    fun moveDoneItemsToBottom() {
+        if (state.contentHidden || state.items.size < 2) return
+        val (done, undone) = state.items.partition { it.done }
+        if (done.isEmpty()) return
+        state = state.copy(items = undone + done)
+    }
+
+    fun clearDoneItems() {
+        if (state.contentHidden) return
+        val remaining = state.items.filterNot { it.done }
+        if (remaining.size == state.items.size) return
+        state = state.copy(items = remaining)
+    }
+
+    fun moveChecklistItem(id: String, delta: Int) {
+        if (state.contentHidden) return
+        val idx = state.items.indexOfFirst { it.id == id }
+        val target = idx + delta
+        if (idx < 0 || target !in state.items.indices) return
+        val mutable = state.items.toMutableList()
+        val item = mutable.removeAt(idx)
+        mutable.add(target, item)
+        state = state.copy(items = mutable)
     }
 
     fun setType(type: String) {
@@ -869,16 +1120,86 @@ class EditorViewModel(
         state = state.copy(tables = state.tables.filterNot { it.id == tableId })
     }
 
+    fun insertTableRowAt(tableId: String, afterRow: Int) {
+        if (state.contentHidden) return
+        state = state.copy(
+            tables = state.tables.map { t ->
+                if (t.id != tableId || t.rows.size >= 20) t
+                else {
+                    val idx = (afterRow + 1).coerceIn(0, t.rows.size)
+                    val mutable = t.rows.toMutableList()
+                    mutable.add(idx, List(t.columnCount.coerceAtLeast(1)) { "" })
+                    t.copy(rows = mutable)
+                }
+            },
+        )
+    }
+
+    fun insertTableColumnAt(tableId: String, afterCol: Int) {
+        if (state.contentHidden) return
+        state = state.copy(
+            tables = state.tables.map { t ->
+                if (t.id != tableId || t.columnCount >= 8) t
+                else {
+                    val idx = (afterCol + 1).coerceIn(0, t.columnCount)
+                    t.copy(
+                        rows = t.rows.map { r ->
+                            val mutable = r.toMutableList()
+                            mutable.add(idx.coerceAtMost(mutable.size), "")
+                            mutable
+                        },
+                    )
+                }
+            },
+        )
+    }
+
+    fun sortTableByColumn(tableId: String, col: Int, ascending: Boolean = true) {
+        if (state.contentHidden) return
+        state = state.copy(
+            tables = state.tables.map { t ->
+                if (t.id != tableId || t.rows.size <= 1 || col !in 0 until t.columnCount) t
+                else {
+                    val headerRows = if (t.hasHeader) listOf(t.rows.first()) else emptyList()
+                    val bodyRows = if (t.hasHeader) t.rows.drop(1) else t.rows
+                    val numericCount = bodyRows.count { SmartTextAnalyzer.parseNumericCell(it.getOrNull(col).orEmpty()) != null }
+                    val useNumeric = numericCount > 0 && numericCount >= (bodyRows.size + 1) / 2
+                    val sorted = bodyRows.sortedWith { a, b ->
+                        val ca = a.getOrNull(col).orEmpty()
+                        val cb = b.getOrNull(col).orEmpty()
+                        val cmp = if (useNumeric) {
+                            val na = SmartTextAnalyzer.parseNumericCell(ca)
+                            val nb = SmartTextAnalyzer.parseNumericCell(cb)
+                            when {
+                                na != null && nb != null -> na.compareTo(nb)
+                                na != null -> -1
+                                nb != null -> 1
+                                else -> ca.compareTo(cb, ignoreCase = true)
+                            }
+                        } else {
+                            ca.compareTo(cb, ignoreCase = true)
+                        }
+                        if (ascending) cmp else -cmp
+                    }
+                    t.copy(rows = headerRows + sorted)
+                }
+            },
+        )
+    }
+
     // ---------- Lịch sử phiên bản & Mẫu ghi chú ----------
 
     fun restoreRevision(revision: NoteRevisionEntity) {
         if (state.contentHidden) return
         pushUndoSnapshot(state.richDoc, debounced = false)
-        val decodedDoc = RichDocumentCodec.decode(revision.body)
+        val isMd = !RichDocumentCodec.isEncoded(revision.body) && MarkdownDetector.looksLikeMarkdown(revision.body)
+        val decodedDoc = if (isMd) RichDocument(text = revision.body) else RichDocumentCodec.decode(revision.body)
         state = state.copy(
             title = revision.title,
             body = revision.body,
             richDoc = decodedDoc,
+            markdownMode = if (isMd) MarkdownViewMode.RENDERED else MarkdownViewMode.OFF,
+            markdownDetected = isMd,
             items = AppJson.decodeChecklist(revision.checklist),
             tables = AppJson.decodeTables(revision.tablesJson),
             canUndo = undoStack.isNotEmpty(),
@@ -896,7 +1217,11 @@ class EditorViewModel(
             val tpl = NoteTemplateEntity(
                 name = cleanName,
                 title = snapshot.title,
-                body = if (snapshot.isChecklist) "" else RichDocumentCodec.encode(snapshot.richDoc),
+                body = when {
+                    snapshot.isChecklist -> ""
+                    snapshot.isMarkdownMode -> snapshot.body
+                    else -> RichDocumentCodec.encode(snapshot.richDoc)
+                },
                 type = snapshot.type,
                 checklist = AppJson.encodeChecklist(snapshot.items),
                 tablesJson = AppJson.encodeTables(snapshot.tables),
@@ -910,7 +1235,16 @@ class EditorViewModel(
     }
 
     fun togglePreview() {
-        state = state.copy(preview = !state.preview)
+        if (state.isMarkdownMode) {
+            val next = if (state.markdownMode == MarkdownViewMode.SOURCE) {
+                MarkdownViewMode.RENDERED
+            } else {
+                MarkdownViewMode.SOURCE
+            }
+            state = state.copy(markdownMode = next)
+        } else {
+            state = state.copy(preview = !state.preview)
+        }
     }
 
     // ---------- Khoá / mã hoá ----------
@@ -920,7 +1254,11 @@ class EditorViewModel(
 
     fun lockNote(onFilesToEncrypt: (List<NoteAttachment>) -> Unit = {}) {
         if (state.locked || state.contentHidden) return
-        val encodedBody = if (state.isChecklist) "" else RichDocumentCodec.encode(state.richDoc)
+        val encodedBody = when {
+            state.isChecklist -> ""
+            state.isMarkdownMode -> state.body
+            else -> RichDocumentCodec.encode(state.richDoc)
+        }
         val attachmentsToProtect = state.attachments
         cipherPayload = crypto.encrypt(
             AppJson.encodeSecret(
@@ -941,6 +1279,8 @@ class EditorViewModel(
         }
         undoStack.clear()
         redoStack.clear()
+        mdUndoStack.clear()
+        mdRedoStack.clear()
         state = state.copy(
             locked = true,
             unlocked = false,
@@ -970,9 +1310,12 @@ class EditorViewModel(
         if (secret.attachments.isNotEmpty()) {
             onFilesToDecrypt(secret.attachments)
         }
+        val isMd = !state.isChecklist && !RichDocumentCodec.isEncoded(secret.body) && MarkdownDetector.looksLikeMarkdown(secret.body)
         state = state.copy(
             body = secret.body,
-            richDoc = RichDocumentCodec.decode(secret.body),
+            richDoc = if (isMd) RichDocument(text = secret.body) else RichDocumentCodec.decode(secret.body),
+            markdownMode = if (isMd) MarkdownViewMode.RENDERED else MarkdownViewMode.OFF,
+            markdownDetected = isMd,
             items = secret.checklist,
             tables = secret.tables,
             attachments = secret.attachments,
@@ -1014,10 +1357,10 @@ class EditorViewModel(
             .take(Sanitizer.MAX_CHECKLIST_ITEMS)
 
         val title = Sanitizer.title(snapshot.title)
-        val encodedBody = if (snapshot.isChecklist) {
-            ""
-        } else {
-            RichDocumentCodec.encode(snapshot.richDoc)
+        val encodedBody = when {
+            snapshot.isChecklist -> ""
+            snapshot.isMarkdownMode -> snapshot.body
+            else -> RichDocumentCodec.encode(snapshot.richDoc)
         }
 
         val bodyToStore: String
@@ -1049,10 +1392,14 @@ class EditorViewModel(
             attachmentsToStore = AppJson.encodeAttachments(snapshot.attachments)
         }
 
-        val plainContentEmpty = snapshot.richDoc.text.isEmpty() &&
-            snapshot.richDoc.paragraphs.all { it.isDefault } &&
-            snapshot.attachments.isEmpty() &&
-            snapshot.tables.isEmpty()
+        val plainContentEmpty = if (snapshot.isMarkdownMode) {
+            snapshot.body.isEmpty() && snapshot.attachments.isEmpty() && snapshot.tables.isEmpty()
+        } else {
+            snapshot.richDoc.text.isEmpty() &&
+                snapshot.richDoc.paragraphs.all { it.isDefault } &&
+                snapshot.attachments.isEmpty() &&
+                snapshot.tables.isEmpty()
+        }
         val isEmpty = title.isEmpty() &&
             (if (snapshot.isChecklist) items.isEmpty() && snapshot.attachments.isEmpty() && snapshot.tables.isEmpty() else plainContentEmpty) &&
             !snapshot.locked

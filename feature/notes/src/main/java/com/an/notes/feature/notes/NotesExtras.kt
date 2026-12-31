@@ -21,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.CallMerge
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -77,6 +78,7 @@ fun MultiSelectTopBar(
     onTrash: () -> Unit,
     onRestore: () -> Unit,
     onDeleteForever: () -> Unit,
+    onMerge: (() -> Unit)? = null,
 ) {
     Surface(
         modifier = Modifier
@@ -125,6 +127,14 @@ fun MultiSelectTopBar(
                 IconButton(onClick = onMoveNotebook) {
                     Icon(Icons.Default.FolderOpen, contentDescription = stringResource(R.string.notes_sheet_notebook))
                 }
+                if (selectedCount >= 2 && onMerge != null) {
+                    IconButton(onClick = onMerge) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.CallMerge,
+                            contentDescription = stringResource(R.string.notes_batch_merge),
+                        )
+                    }
+                }
                 IconButton(onClick = onArchive) {
                     Icon(Icons.Default.Archive, contentDescription = stringResource(R.string.notes_sheet_archive))
                 }
@@ -138,6 +148,40 @@ fun MultiSelectTopBar(
             }
         }
     }
+}
+
+/** Hộp thoại nhập tiêu đề và xác nhận gộp nhiều ghi chú đã chọn. */
+@Composable
+fun MergeNotesDialog(
+    selectedCount: Int,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    val defaultTitle = stringResource(R.string.notes_merge_default_title)
+    var title by remember { mutableStateOf(defaultTitle) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.notes_merge_dialog_title, selectedCount)) },
+        text = {
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it.take(120) },
+                placeholder = { Text(stringResource(R.string.notes_merge_title_hint)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(title.trim().ifBlank { defaultTitle }) }) {
+                Text(stringResource(R.string.notes_batch_merge))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(CoreR.string.action_cancel))
+            }
+        },
+    )
 }
 
 /** Bảng chọn màu nhanh cho lọc hoặc thao tác hàng loạt. */

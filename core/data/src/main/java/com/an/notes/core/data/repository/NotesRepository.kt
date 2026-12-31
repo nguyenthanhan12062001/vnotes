@@ -74,9 +74,12 @@ class NotesRepository(
 
     suspend fun unlockedNotesForPicker(limit: Int = 50): List<NoteEntity> = noteDao.unlockedNotesForPicker(limit)
 
-    suspend fun toggleChecklistItemFromWidget(noteId: Long, itemId: String): NoteEntity? {
+    suspend fun toggleChecklistItemFromWidget(noteId: Long, itemId: String): NoteEntity? =
+        toggleChecklistItem(noteId, itemId)
+
+    suspend fun toggleChecklistItem(noteId: Long, itemId: String): NoteEntity? {
         val row = noteDao.getById(noteId)?.note ?: return null
-        if (row.locked || !row.isChecklist) return null
+        if (row.locked) return null
         val items = com.an.notes.core.common.model.AppJson.decodeChecklist(row.checklist)
         val updated = items.map { if (it.id == itemId) it.copy(done = !it.done) else it }
         if (updated == items) return row
@@ -85,7 +88,7 @@ class NotesRepository(
         val summary = NoteSummaryExtractor.extract(
             title = row.title,
             body = row.body,
-            isChecklist = true,
+            isChecklist = row.isChecklist,
             checklistJson = checklistJson,
             attachmentsJson = row.attachmentsJson,
             tablesJson = row.tablesJson,
@@ -111,6 +114,98 @@ class NotesRepository(
             wordCount = summary.wordCount,
             updatedAt = now,
         )
+    }
+
+    suspend fun quickCreateNote(
+        title: String = "",
+        body: String = "",
+        isChecklist: Boolean = false,
+        checklistItems: List<com.an.notes.core.common.model.ChecklistItem> = emptyList(),
+        notebook: String = "",
+        reminderAt: Long? = null,
+        tags: List<String> = emptyList(),
+    ): Long {
+        val now = System.currentTimeMillis()
+        val cleanTitle = Sanitizer.title(title)
+        val cleanBody = Sanitizer.body(body)
+        val checklistJson = if (isChecklist) {
+            com.an.notes.core.common.model.AppJson.encodeChecklist(checklistItems)
+        } else {
+            NoteEntity.EMPTY_LIST
+        }
+        val entity = NoteEntity(
+            title = cleanTitle,
+            body = cleanBody,
+            type = if (isChecklist) NoteEntity.TYPE_CHECKLIST else NoteEntity.TYPE_TEXT,
+            checklist = checklistJson,
+            notebook = notebook.trim().take(40),
+            reminderAt = reminderAt,
+            createdAt = now,
+            updatedAt = now,
+        )
+        return saveNote(entity, tags)
+    }
+
+    suspend fun mergeNotes(
+        noteIds: Set<Long>,
+        mergedTitle: String,
+        untitledLabel: String,
+    ): Long? = database.withTransaction {
+        if (noteIds.size < 2) return@withTransaction null
+        val loaded = noteIds.mapNotNull { id ->
+            noteDao.getById(id)?.takeIf { !it.note.locked && !it.note.trashed }
+        }.sortedByDescending { it.note.updatedAt }
+        if (loaded.size < 2) return@withTransaction null
+
+        val bodyBuilder = StringBuilder()
+        val mergedChecklist = ArrayList<com.an.notes.core.common.model.ChecklistItem>()
+        val mergedTables = ArrayList<com.an.notes.core.common.model.NoteTable>()
+        val mergedAttachments = ArrayList<com.an.notes.core.common.model.NoteAttachment>()
+        val mergedTags = LinkedHashSet<String>()
+        var sharedNotebook = ""
+
+        loaded.forEachIndexed { index, pair ->
+            val n = pair.note
+            if (sharedNotebook.isEmpty() && n.notebook.isNotBlank()) sharedNotebook = n.notebook
+            pair.tags.forEach { mergedTags.add(it.name) }
+            val heading = n.title.trim().ifEmpty { untitledLabel }
+            val plain = com.an.notes.core.common.rich.RichDocumentCodec.extractPlainText(n.body).trim()
+            if (plain.isNotEmpty() || !n.isChecklist) {
+                if (bodyBuilder.isNotEmpty()) bodyBuilder.append("\n\n---\n\n")
+                bodyBuilder.append("## ").append(heading)
+                if (plain.isNotEmpty()) bodyBuilder.append("\n\n").append(plain)
+            }
+            if (n.isChecklist) {
+                val items = com.an.notes.core.common.model.AppJson.decodeChecklist(n.checklist)
+                items.forEachIndexed { itemIdx, item ->
+                    mergedChecklist.add(item.copy(id = "m_${index}_${itemIdx}_${item.id}"))
+                }
+            }
+            mergedTables += com.an.notes.core.common.model.AppJson.decodeTables(n.tablesJson)
+            mergedAttachments += com.an.notes.core.common.model.AppJson.decodeAttachments(n.attachmentsJson)
+        }
+
+        val now = System.currentTimeMillis()
+        val hasChecklist = mergedChecklist.isNotEmpty()
+        val finalTitle = Sanitizer.title(mergedTitle).ifBlank {
+            Sanitizer.title(loaded.first().note.title.ifBlank { untitledLabel })
+        }
+        val entity = NoteEntity(
+            title = finalTitle,
+            body = Sanitizer.body(bodyBuilder.toString()),
+            type = if (hasChecklist && bodyBuilder.isEmpty()) NoteEntity.TYPE_CHECKLIST else NoteEntity.TYPE_TEXT,
+            checklist = if (hasChecklist) {
+                com.an.notes.core.common.model.AppJson.encodeChecklist(mergedChecklist)
+            } else {
+                NoteEntity.EMPTY_LIST
+            },
+            tablesJson = com.an.notes.core.common.model.AppJson.encodeTables(mergedTables),
+            attachmentsJson = com.an.notes.core.common.model.AppJson.encodeAttachments(mergedAttachments),
+            notebook = sharedNotebook,
+            createdAt = now,
+            updatedAt = now,
+        )
+        saveNote(entity, mergedTags.toList())
     }
 
     suspend fun trashCount(): Int = noteDao.trashCount()
@@ -296,6 +391,9 @@ class NotesRepository(
 
     suspend fun setReminderAt(noteId: Long, reminderAt: Long?) =
         noteDao.setReminderAt(noteId, reminderAt, System.currentTimeMillis())
+
+    suspend fun setReminder(noteId: Long, reminderAt: Long?, repeat: String) =
+        noteDao.setReminder(noteId, reminderAt, repeat, System.currentTimeMillis())
 
     // ---------- Thao tác hàng loạt (Multi-select) ----------
 

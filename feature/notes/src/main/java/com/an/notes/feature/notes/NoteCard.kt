@@ -7,9 +7,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -72,6 +74,7 @@ import com.an.notes.core.common.rich.RichDocument
 import com.an.notes.core.common.rich.WebLinksHelper
 import com.an.notes.core.common.settings.AppStyle
 import com.an.notes.core.common.settings.NoteFont
+import com.an.notes.core.common.text.SmartTextAnalyzer
 import com.an.notes.core.data.db.NoteWithTags
 import com.an.notes.core.ui.R as CoreR
 import com.an.notes.core.ui.media.BitmapMemoryCache
@@ -111,7 +114,11 @@ fun NoteCard(
     modifier: Modifier = Modifier,
     isSelected: Boolean = false,
     searchQuery: String = "",
+    onToggleChecklistItem: ((String) -> Unit)? = null,
 ) {
+    val highlightQuery = remember(searchQuery) {
+        SmartTextAnalyzer.parseSmartSearchQuery(searchQuery).textQuery
+    }
     val note = row.note
     val defaultFont = LocalDefaultNoteFont.current
     val appStyle = LocalAppStyle.current
@@ -223,8 +230,8 @@ fun NoteCard(
                     )
                 }
                 val rawTitle = note.title.ifBlank { stringResource(CoreR.string.note_untitled) }
-                val titleAnnotated = remember(rawTitle, searchQuery, matchBg, matchFg) {
-                    applyQueryHighlight(rawTitle, searchQuery, matchBg, matchFg)
+                val titleAnnotated = remember(rawTitle, highlightQuery, matchBg, matchFg) {
+                    applyQueryHighlight(rawTitle, highlightQuery, matchBg, matchFg)
                 }
                 Text(
                     text = titleAnnotated,
@@ -288,6 +295,7 @@ fun NoteCard(
                     checklistJson = note.checklist,
                     fontFamily = fontFamily,
                     fontScale = fontScale,
+                    onToggleItem = onToggleChecklistItem,
                 )
                 note.body.isNotBlank() -> RichBodyPreview(
                     noteId = note.id,
@@ -295,7 +303,7 @@ fun NoteCard(
                     rawBody = note.body,
                     fontFamily = fontFamily,
                     fontScale = fontScale,
-                    searchQuery = searchQuery,
+                    searchQuery = highlightQuery,
                 )
             }
 
@@ -527,6 +535,7 @@ private fun ChecklistPreview(
     checklistJson: String,
     fontFamily: androidx.compose.ui.text.font.FontFamily,
     fontScale: Float,
+    onToggleItem: ((String) -> Unit)? = null,
 ) {
     val items = remember(noteId, updatedAt, checklistJson) {
         NoteParseCache.checklist(noteId, updatedAt, checklistJson)
@@ -535,7 +544,7 @@ private fun ChecklistPreview(
     val done = items.count { it.done }
     val total = items.size
 
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             LinearProgressIndicator(
                 progress = { done.toFloat() / total.coerceAtLeast(1).toFloat() },
@@ -555,12 +564,27 @@ private fun ChecklistPreview(
             )
         }
         items.take(4).forEach { item ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(6.dp))
+                    .then(
+                        if (onToggleItem != null) {
+                            Modifier
+                                .minimumInteractiveComponentSize()
+                                .clickable { onToggleItem(item.id) }
+                                .padding(vertical = 2.dp)
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
                 Icon(
                     imageVector = if (item.done) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
                     contentDescription = null,
                     tint = if (item.done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(15.dp),
+                    modifier = Modifier.size(16.dp),
                 )
                 Spacer(Modifier.width(6.dp))
                 val linkColor = MaterialTheme.colorScheme.primary
@@ -639,8 +663,21 @@ private fun RichBodyPreview(
 
     val previewText = remember(doc, textColors, highlightColors, quoteColor, linkColor, searchQuery, matchBg, matchFg) {
         val base = buildCardPreviewAnnotated(doc, textColors, highlightColors, quoteColor, linkColor)
-        if (searchQuery.isBlank()) base
-        else overlayQueryHighlight(base, searchQuery, matchBg, matchFg)
+        if (searchQuery.isBlank()) {
+            base
+        } else {
+            val baseRanges = NoteLinksHelper.findAccentInsensitiveRanges(base.text, searchQuery)
+            if (baseRanges.isNotEmpty()) {
+                overlayQueryHighlight(base, searchQuery, matchBg, matchFg)
+            } else {
+                val snippet = SmartTextAnalyzer.extractMatchSnippet(doc.text, searchQuery)
+                if (snippet != null) {
+                    applyQueryHighlight("… $snippet", searchQuery, matchBg, matchFg)
+                } else {
+                    base
+                }
+            }
+        }
     }
 
     if (previewText.isEmpty()) return

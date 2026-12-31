@@ -221,4 +221,15 @@
     <string name="settings_security_status_temp_disabled">App lock temporarily disabled</string>
     <string name="settings_security_status_temp_disabled_desc">App lock is temporarily disabled while screen-lock detection is being updated. Per-note lock and encryption still work.</string>
     <string name="settings_app_lock_temp_disabled_desc">Temporarily disabled while fixing device PIN detection</string>
+
+    <string name="settings_search_hint">Search settings…</string>
+    <string name="settings_search_empty">No matching settings found.</string>
+    <string name="settings_backup_preview_title">Backup preview</string>
+    <string name="settings_backup_preview_subtitle">Review contents before importing into VNotes:</string>
+    <string name="settings_backup_preview_format">Format: %1$s</string>
+    <string name="settings_backup_preview_encrypted">Encrypted</string>
+    <string name="settings_backup_preview_notes">Notes: %1$d</string>
+    <string name="settings_backup_preview_notebooks">Notebooks: %1$d • Templates: %2$d • Files: %3$d</string>
+    <string name="settings_backup_preview_updated">Latest note: %1$s</string>
+    <string name="settings_backup_preview_confirm">Restore now</string>
 </resources>

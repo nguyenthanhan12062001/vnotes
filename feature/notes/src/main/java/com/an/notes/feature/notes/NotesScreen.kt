@@ -118,6 +118,15 @@ import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import com.an.notes.core.common.rich.RichDocumentCodec
+import com.an.notes.core.common.text.MarkdownDetector
+import com.an.notes.core.common.text.Sanitizer
 import com.an.notes.core.common.settings.AppStyle
 import com.an.notes.core.common.settings.BottomDockStyle
 import com.an.notes.core.common.settings.NotebookCoverStyle
@@ -132,6 +141,10 @@ import com.an.notes.core.ui.theme.LocalPaperPattern
 import com.an.notes.core.ui.theme.NotebookCoverCard
 import com.an.notes.core.ui.theme.NotebookShelfLedge
 import com.an.notes.core.ui.theme.notebookPaper
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 /**
  * Màn hình chính phong cách **Google Keep**:
@@ -193,12 +206,24 @@ fun NotesScreen(
     onToggleThemeMode: () -> Unit = {},
     onSelectViewMode: (NotesViewMode) -> Unit = { onToggleViewMode() },
     searchQuery: String = state.query,
+    recentQueries: List<String> = emptyList(),
+    onRecordQuery: (String) -> Unit = {},
+    onToggleChecklistItem: (Long, String) -> Unit = { _, _ -> },
+    onQuickCreate: (String, Boolean, Long?) -> Unit = { _, _, _ -> },
+    onQuickReminder: (Long, Long) -> Unit = { _, _ -> },
+    onCompleteReminder: (Long) -> Unit = {},
+    onSnoozeReminder: (Long) -> Unit = {},
+    onMergeSelected: (String) -> Unit = {},
+    onImportMarkdown: (String, String) -> Unit = { _, _ -> },
+    onCreateNoteWithReminder: (Long) -> Unit = {},
 ) {
     var sheetNote by remember { mutableStateOf<NoteWithTags?>(null) }
     var notebookTargetId by remember { mutableStateOf<Long?>(null) }
     var editingNotebookCover by remember { mutableStateOf<String?>(null) }
     var showBatchNotebookDialog by remember { mutableStateOf(false) }
     var showBatchColorSheet by remember { mutableStateOf(false) }
+    var showMergeDialog by remember { mutableStateOf(false) }
+    var showTaskHub by remember { mutableStateOf(false) }
     var showColorFilters by remember { mutableStateOf(false) }
     var showTemplatesSheet by remember { mutableStateOf(false) }
     var showCalendarView by remember { mutableStateOf(false) }
@@ -213,10 +238,47 @@ fun NotesScreen(
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val isFloatingDock = bottomDockStyle == BottomDockStyle.FLOATING_DOCK
     val archivedMsg = stringResource(R.string.swipe_snackbar_archived)
     val trashedMsg = stringResource(R.string.swipe_snackbar_trashed)
     val undoLabel = stringResource(R.string.swipe_undo)
+    val copiedToastMsg = stringResource(R.string.notes_copied_toast)
+    val mdErrorMsg = stringResource(R.string.notes_import_md_error)
+    val mergedDoneMsg = stringResource(R.string.notes_merge_done)
+    val reminderFmt = remember { SimpleDateFormat("HH:mm dd/MM", Locale.getDefault()) }
+
+    val mdLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    var fileName: String? = null
+                    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                        if (c.moveToFirst()) fileName = c.getString(0)
+                    }
+                    val text = context.contentResolver.openInputStream(uri)?.use { stream ->
+                        stream.bufferedReader().use { reader ->
+                            val buf = CharArray(Sanitizer.MAX_BODY)
+                            val read = reader.read(buf)
+                            if (read > 0) String(buf, 0, read) else ""
+                        }
+                    }
+                    if (text == null) null else fileName to text
+                }.getOrNull()
+            }
+            if (loaded == null) {
+                snackbarHostState.showSnackbar(mdErrorMsg)
+            } else {
+                val (fileName, rawContent) = loaded
+                val cleanBody = Sanitizer.body(rawContent)
+                val title = MarkdownDetector.suggestTitleFromMarkdown(fileName, cleanBody)
+                onImportMarkdown(title, cleanBody)
+            }
+        }
+    }
 
     BackHandler(enabled = drawerState.isOpen) {
         scope.launch { drawerState.close() }
@@ -373,6 +435,7 @@ fun NotesScreen(
                     onTrash = onBatchTrash,
                     onRestore = onBatchRestore,
                     onDeleteForever = onBatchDeleteForever,
+                    onMerge = { showMergeDialog = true },
                 )
             } else {
                 KeepHeaderBar(
@@ -402,7 +465,17 @@ fun NotesScreen(
                     onOpenGraph = { showGraphDialog = true },
                     onSort = onSort,
                     onSettings = onSettings,
+                    onImportMarkdown = {
+                        mdLauncher.launch(arrayOf("text/markdown", "text/plain", "text/*", "*/*"))
+                    },
                 )
+                if (isSearchOpen) {
+                    SearchAssistantBar(
+                        query = searchQuery,
+                        recentQueries = recentQueries,
+                        onQueryChange = onQuery,
+                    )
+                }
             }
 
             NotesFilterRow(
@@ -491,6 +564,15 @@ fun NotesScreen(
                         onResetFilters()
                         onRemindersOnly(true)
                     },
+                    onOpenTaskHub = { showTaskHub = true },
+                    onCompleteReminder = onCompleteReminder,
+                    onSnoozeReminder = onSnoozeReminder,
+                )
+            }
+
+            if (state.filter == NoteFilter.ACTIVE && !isSearchOpen && !showCalendarView && !state.isSelectionMode) {
+                InlineQuickCaptureBar(
+                    onSubmit = onQuickCreate,
                 )
             }
 
@@ -503,10 +585,14 @@ fun NotesScreen(
             if (calOpen) {
                 CalendarNotesView(
                     notes = state.notes,
-                    onOpen = onOpen,
+                    onOpen = { id ->
+                        if (searchQuery.isNotBlank()) onRecordQuery(searchQuery)
+                        onOpen(id)
+                    },
                     onLongClick = { row ->
                         if (state.isSelectionMode) onToggleSelect(row.note.id) else sheetNote = row
                     },
+                    onCreateNoteForDay = onCreateNoteWithReminder,
                 )
             } else if (isEmpty) {
                 EmptyState(
@@ -519,9 +605,14 @@ fun NotesScreen(
                     notes = state.notes,
                     notebooks = notebooks,
                     onNoteClick = { row ->
-                        if (state.isSelectionMode) onToggleSelect(row.note.id) else onOpen(row.note.id)
+                        if (state.isSelectionMode) onToggleSelect(row.note.id)
+                        else {
+                            if (searchQuery.isNotBlank()) onRecordQuery(searchQuery)
+                            onOpen(row.note.id)
+                        }
                     },
                     onMoveToNotebook = onMoveNotebook,
+                    onToggleChecklistItem = onToggleChecklistItem,
                     contentPadding = PaddingValues(
                         top = 4.dp,
                         bottom = if (isFloatingDock) 104.dp else 24.dp,
@@ -577,11 +668,18 @@ fun NotesScreen(
                                 isSelected = row.note.id in state.selectedIds,
                                 searchQuery = state.query,
                                 onClick = {
-                                    if (state.isSelectionMode) onToggleSelect(row.note.id) else onOpen(row.note.id)
+                                    if (state.isSelectionMode) onToggleSelect(row.note.id)
+                                    else {
+                                        if (searchQuery.isNotBlank()) onRecordQuery(searchQuery)
+                                        onOpen(row.note.id)
+                                    }
                                 },
                                 onLongClick = {
                                     if (state.isSelectionMode) onToggleSelect(row.note.id) else sheetNote = row
                                 },
+                                onToggleChecklistItem = if (!row.note.locked) { itemId ->
+                                    onToggleChecklistItem(row.note.id, itemId)
+                                } else null,
                             )
                         }
                         item(span = StaggeredGridItemSpan.FullLine) {
@@ -596,11 +694,18 @@ fun NotesScreen(
                                 isSelected = row.note.id in state.selectedIds,
                                 searchQuery = state.query,
                                 onClick = {
-                                    if (state.isSelectionMode) onToggleSelect(row.note.id) else onOpen(row.note.id)
+                                    if (state.isSelectionMode) onToggleSelect(row.note.id)
+                                    else {
+                                        if (searchQuery.isNotBlank()) onRecordQuery(searchQuery)
+                                        onOpen(row.note.id)
+                                    }
                                 },
                                 onLongClick = {
                                     if (state.isSelectionMode) onToggleSelect(row.note.id) else sheetNote = row
                                 },
+                                onToggleChecklistItem = if (!row.note.locked) { itemId ->
+                                    onToggleChecklistItem(row.note.id, itemId)
+                                } else null,
                             )
                         }
                     } else {
@@ -610,11 +715,18 @@ fun NotesScreen(
                                 isSelected = row.note.id in state.selectedIds,
                                 searchQuery = state.query,
                                 onClick = {
-                                    if (state.isSelectionMode) onToggleSelect(row.note.id) else onOpen(row.note.id)
+                                    if (state.isSelectionMode) onToggleSelect(row.note.id)
+                                    else {
+                                        if (searchQuery.isNotBlank()) onRecordQuery(searchQuery)
+                                        onOpen(row.note.id)
+                                    }
                                 },
                                 onLongClick = {
                                     if (state.isSelectionMode) onToggleSelect(row.note.id) else sheetNote = row
                                 },
+                                onToggleChecklistItem = if (!row.note.locked) { itemId ->
+                                    onToggleChecklistItem(row.note.id, itemId)
+                                } else null,
                             )
                         }
                     }
@@ -658,11 +770,18 @@ fun NotesScreen(
                                 isSelected = row.note.id in state.selectedIds,
                                 searchQuery = state.query,
                                 onClick = {
-                                    if (state.isSelectionMode) onToggleSelect(row.note.id) else onOpen(row.note.id)
+                                    if (state.isSelectionMode) onToggleSelect(row.note.id)
+                                    else {
+                                        if (searchQuery.isNotBlank()) onRecordQuery(searchQuery)
+                                        onOpen(row.note.id)
+                                    }
                                 },
                                 onLongClick = {
                                     if (state.isSelectionMode) onToggleSelect(row.note.id) else sheetNote = row
                                 },
+                                onToggleChecklistItem = if (!row.note.locked) { itemId ->
+                                    onToggleChecklistItem(row.note.id, itemId)
+                                } else null,
                             )
                         }
                     }
@@ -745,6 +864,54 @@ fun NotesScreen(
                 onStartSelect = {
                     onToggleSelect(target.note.id)
                     sheetNote = null
+                },
+                onQuickTonightReminder = {
+                    val cal = Calendar.getInstance().apply {
+                        set(Calendar.HOUR_OF_DAY, 20)
+                        set(Calendar.MINUTE, 0)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                        if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
+                    }
+                    onQuickReminder(target.note.id, cal.timeInMillis)
+                    sheetNote = null
+                    val label = reminderFmt.format(Date(cal.timeInMillis))
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            context.getString(R.string.notes_reminder_set_toast, label),
+                        )
+                    }
+                },
+                onQuickTomorrowReminder = {
+                    val cal = Calendar.getInstance().apply {
+                        add(Calendar.DAY_OF_YEAR, 1)
+                        set(Calendar.HOUR_OF_DAY, 9)
+                        set(Calendar.MINUTE, 0)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }
+                    onQuickReminder(target.note.id, cal.timeInMillis)
+                    sheetNote = null
+                    val label = reminderFmt.format(Date(cal.timeInMillis))
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            context.getString(R.string.notes_reminder_set_toast, label),
+                        )
+                    }
+                },
+                onCopyText = {
+                    val plain = RichDocumentCodec.extractPlainText(target.note.body)
+                    val combined = buildString {
+                        if (target.note.title.isNotBlank()) append(target.note.title)
+                        if (plain.isNotBlank()) {
+                            if (isNotEmpty()) append("\n\n")
+                            append(plain)
+                        }
+                    }
+                    context.getSystemService(ClipboardManager::class.java)
+                        ?.setPrimaryClip(ClipData.newPlainText(target.note.title, combined))
+                    sheetNote = null
+                    scope.launch { snackbarHostState.showSnackbar(copiedToastMsg) }
                 },
             )
         }
@@ -849,6 +1016,45 @@ fun NotesScreen(
             },
             onToggleTheme = onToggleThemeMode,
             onOpenSettings = onSettings,
+            onFilterUndone = {
+                showCalendarView = false
+                onResetFilters()
+                searchExpanded = true
+                onQuery("undone")
+            },
+            onImportMarkdown = {
+                mdLauncher.launch(arrayOf("text/markdown", "text/plain", "text/*", "*/*"))
+            },
+            onCreateSmartReminder = { text, triggerAt ->
+                onQuickCreate(text, false, triggerAt)
+                val label = reminderFmt.format(Date(triggerAt))
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.notes_reminder_set_toast, label),
+                    )
+                }
+            },
+        )
+    }
+
+    if (showTaskHub) {
+        BentoTaskHubDialog(
+            notes = graphNotes,
+            onDismiss = { showTaskHub = false },
+            onToggleItem = onToggleChecklistItem,
+            onOpenNote = onOpen,
+        )
+    }
+
+    if (showMergeDialog && state.selectedIds.size >= 2) {
+        MergeNotesDialog(
+            selectedCount = state.selectedIds.size,
+            onDismiss = { showMergeDialog = false },
+            onConfirm = { mergedTitle ->
+                showMergeDialog = false
+                onMergeSelected(mergedTitle)
+                scope.launch { snackbarHostState.showSnackbar(mergedDoneMsg) }
+            },
         )
     }
 
@@ -880,6 +1086,7 @@ private fun KeepHeaderBar(
     onOpenGraph: () -> Unit,
     onSort: (SortMode) -> Unit,
     onSettings: () -> Unit,
+    onImportMarkdown: (() -> Unit)? = null,
 ) {
     val primary = MaterialTheme.colorScheme.primary
 
@@ -954,6 +1161,7 @@ private fun KeepHeaderBar(
                         onOpenGraph = onOpenGraph,
                         onSort = onSort,
                         onSettings = onSettings,
+                        onImportMarkdown = onImportMarkdown,
                     )
                 }
             } else {

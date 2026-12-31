@@ -81,6 +81,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 private data class EditorDraftPayload(
     val title: String = "",
     val body: String = "",
+    val initialReminderAt: Long = 0L,
     val openDrawing: Boolean = false,
     val startAudio: Boolean = false,
 )
@@ -91,6 +92,7 @@ private data class EditorLaunchTarget(
     val templateId: Long = 0L,
     val initialTitle: String = "",
     val initialBody: String = "",
+    val initialReminderAt: Long = 0L,
     val openDrawing: Boolean = false,
     val startAudio: Boolean = false,
     val nonce: Long = 0L,
@@ -293,6 +295,7 @@ private fun VNotesApp(
                         val nonce = if (
                             target.initialTitle.isNotEmpty() ||
                             target.initialBody.isNotEmpty() ||
+                            target.initialReminderAt > 0L ||
                             target.openDrawing ||
                             target.startAudio
                         ) {
@@ -300,6 +303,7 @@ private fun VNotesApp(
                                 EditorDraftPayload(
                                     title = target.initialTitle,
                                     body = target.initialBody,
+                                    initialReminderAt = target.initialReminderAt,
                                     openDrawing = target.openDrawing,
                                     startAudio = target.startAudio,
                                 ),
@@ -401,12 +405,14 @@ private fun VNotesApp(
                         val vm: NotesViewModel = viewModel(factory = factory)
                         val state by vm.state.collectAsStateWithLifecycle()
                         val searchQuery by vm.searchQuery.collectAsStateWithLifecycle()
+                        val recentQueries by vm.recentQueries.collectAsStateWithLifecycle()
                         val allNotes by vm.allNotes.collectAsStateWithLifecycle()
                         val dashboardSummary by vm.dashboardSummary.collectAsStateWithLifecycle()
                         val tags by vm.tags.collectAsStateWithLifecycle()
                         val notebooks by vm.notebooks.collectAsStateWithLifecycle()
                         val notebookCovers by vm.notebookCovers.collectAsStateWithLifecycle()
                         val templates by vm.templates.collectAsStateWithLifecycle()
+                        val untitledLabel = stringResource(com.an.notes.core.ui.R.string.note_untitled)
 
                         LaunchedEffect(pinnedOrderIds) {
                             vm.setPinnedOrder(pinnedOrderIds)
@@ -533,6 +539,54 @@ private fun VNotesApp(
                                     onPickColor = vm::setColor,
                                     onEmptyTrash = vm::emptyTrash,
                                     onSettings = { navController.navigate(Routes.SETTINGS) },
+                                    recentQueries = recentQueries,
+                                    onRecordQuery = vm::recordRecentQuery,
+                                    onToggleChecklistItem = { noteId, itemId ->
+                                        vm.toggleChecklistItem(noteId, itemId)
+                                        VNotesWidgetProvider.refreshAll(context)
+                                    },
+                                    onQuickCreate = { text, asChecklist, reminderAt ->
+                                        vm.quickCreate(
+                                            rawText = text,
+                                            asChecklist = asChecklist,
+                                            reminderAt = reminderAt,
+                                        ) {
+                                            VNotesWidgetProvider.refreshAll(context)
+                                        }
+                                    },
+                                    onQuickReminder = { noteId, triggerAt ->
+                                        vm.setQuickReminder(noteId, triggerAt)
+                                        VNotesWidgetProvider.refreshAll(context)
+                                    },
+                                    onCompleteReminder = { noteId ->
+                                        vm.completeReminder(noteId)
+                                        VNotesWidgetProvider.refreshAll(context)
+                                    },
+                                    onSnoozeReminder = { noteId ->
+                                        vm.snoozeReminder(noteId)
+                                        VNotesWidgetProvider.refreshAll(context)
+                                    },
+                                    onMergeSelected = { mergedTitle ->
+                                        vm.mergeSelectedNotes(mergedTitle, untitledLabel) { newId ->
+                                            VNotesWidgetProvider.refreshAll(context)
+                                            openEditorTarget(EditorLaunchTarget(noteId = newId, nonce = System.nanoTime()))
+                                        }
+                                    },
+                                    onImportMarkdown = { title, body ->
+                                        vm.importMarkdownNote(title, body) { newId ->
+                                            VNotesWidgetProvider.refreshAll(context)
+                                            openEditorTarget(EditorLaunchTarget(noteId = newId, nonce = System.nanoTime()))
+                                        }
+                                    },
+                                    onCreateNoteWithReminder = { triggerAt ->
+                                        openEditorTarget(
+                                            EditorLaunchTarget(
+                                                noteId = 0L,
+                                                initialReminderAt = triggerAt,
+                                                nonce = System.nanoTime(),
+                                            ),
+                                        )
+                                    },
                                 )
                             }
                         }
@@ -576,6 +630,7 @@ private fun VNotesApp(
                                                                 initialTemplateId = detail.templateId,
                                                                 initialTitle = detail.initialTitle,
                                                                 initialBody = detail.initialBody,
+                                                                initialReminderAt = detail.initialReminderAt,
                                                             )
                                                         }
                                                     }
@@ -666,6 +721,7 @@ private fun VNotesApp(
                                         initialTemplateId = templateId,
                                         initialTitle = draft?.title.orEmpty(),
                                         initialBody = draft?.body.orEmpty(),
+                                        initialReminderAt = draft?.initialReminderAt ?: 0L,
                                     )
                                 }
                             }

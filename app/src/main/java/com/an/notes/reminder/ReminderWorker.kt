@@ -65,6 +65,18 @@ class ReminderWorker(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+        val snooze15mIntent = Intent(applicationContext, ReminderActionReceiver::class.java).apply {
+            action = ReminderActionReceiver.ACTION_SNOOZE_15M
+            putExtra(EXTRA_NOTE_ID, noteId)
+            putExtra(EXTRA_NOTE_TITLE, title)
+        }
+        val snooze15mPi = PendingIntent.getBroadcast(
+            applicationContext,
+            noteId.toInt() * 10 + 3,
+            snooze15mIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
         val snoozeIntent = Intent(applicationContext, ReminderActionReceiver::class.java).apply {
             action = ReminderActionReceiver.ACTION_SNOOZE_1H
             putExtra(EXTRA_NOTE_ID, noteId)
@@ -95,6 +107,7 @@ class ReminderWorker(
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
+            .addAction(0, localized(R.string.reminder_action_snooze_15m), snooze15mPi)
             .addAction(0, localized(R.string.reminder_action_snooze), snoozePi)
             .addAction(0, localized(R.string.reminder_action_done), donePi)
             .build()

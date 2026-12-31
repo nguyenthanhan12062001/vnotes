@@ -237,4 +237,113 @@ class EditorViewModelRobolectricTest {
         assertFalse(reloaded.state.locked)
         assertTrue(reloaded.state.unlocked)
     }
+
+    @Test
+    fun markdownNote_loadsInRenderedMode_togglesTasks_preservesRawAndConvertsToRichText() = runTest {
+        val rawMd = """
+            # Release Plan
+            
+            - [ ] Write docs
+            - [x] Ship APK
+            
+            ```kotlin
+            val ok = true
+            ```
+        """.trimIndent()
+        val existingId = repository.saveNote(
+            NoteEntity(
+                title = "Plan",
+                body = rawMd,
+                type = NoteEntity.TYPE_TEXT,
+            ),
+            emptyList(),
+        )
+
+        val vm = createVm(existingId)
+        val loaded = awaitState(vm) { it.loaded }
+        assertTrue(loaded.isMarkdownMode)
+        assertEquals(MarkdownViewMode.RENDERED, loaded.markdownMode)
+        assertEquals(rawMd, loaded.body)
+
+        // Toggle line index 2 ("- [ ] Write docs" -> "- [x] Write docs")
+        vm.toggleMarkdownTaskLine(2)
+        assertTrue(vm.state.body.contains("- [x] Write docs"))
+
+        // Switch to Source & edit raw Markdown with undo/redo
+        vm.togglePreview()
+        assertEquals(MarkdownViewMode.SOURCE, vm.state.markdownMode)
+        vm.updateMarkdownSource(vm.state.body + "\n\n**Done**")
+        assertTrue(vm.state.canUndo)
+        vm.undo()
+        assertFalse(vm.state.body.contains("**Done**"))
+
+        // Save keeps raw Markdown (not RichDocumentCodec JSON)
+        vm.save()
+        val deadline = System.currentTimeMillis() + 3_000L
+        var stored = repository.getNote(existingId)!!.note
+        while (!stored.body.contains("- [x] Write docs") && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20)
+            stored = repository.getNote(existingId)!!.note
+        }
+        assertFalse(RichDocumentCodec.isEncoded(stored.body))
+        assertTrue(stored.body.contains("- [x] Write docs"))
+
+        // Import another .md file onto existing note keeps existing title
+        vm.importMarkdownContent("guide.md", "# Guide\n\n**Bold** item")
+        assertEquals(MarkdownViewMode.RENDERED, vm.state.markdownMode)
+        assertEquals("Plan", vm.state.title)
+
+        // Blank note suggests title from filename / heading
+        val freshVm = createVm()
+        freshVm.importMarkdownContent("architecture_notes.md", "# Architecture\n\nDetails")
+        assertEquals("architecture_notes", freshVm.state.title)
+        assertEquals(MarkdownViewMode.RENDERED, freshVm.state.markdownMode)
+
+        vm.convertMarkdownToRichText()
+        assertEquals(MarkdownViewMode.OFF, vm.state.markdownMode)
+        assertTrue(RichDocumentCodec.isEncoded(vm.state.body))
+    }
+
+    @Test
+    fun checklistSmartActions_andTableInsertSort_workCorrectly() = runTest {
+        val vm = createVm()
+        vm.setType(NoteEntity.TYPE_CHECKLIST)
+        vm.addItem()
+        val firstId = vm.state.items.first().id
+        vm.setItemText(firstId, "Task A")
+        vm.addItem()
+        val secondId = vm.state.items[1].id
+        vm.setItemText(secondId, "Task B")
+        vm.toggleItem(firstId)
+
+        vm.moveDoneItemsToBottom()
+        assertEquals(listOf("Task B", "Task A"), vm.state.items.map { it.text })
+
+        vm.moveChecklistItem(firstId, -1)
+        assertEquals(listOf("Task A", "Task B"), vm.state.items.map { it.text })
+
+        vm.clearDoneItems()
+        assertEquals(listOf("Task B"), vm.state.items.map { it.text })
+
+        // Table insert & sort
+        vm.setType(NoteEntity.TYPE_TEXT)
+        vm.addTable(rows = 3, cols = 2)
+        val tid = vm.state.tables.single().id
+        vm.updateTableCell(tid, 0, 0, "Item")
+        vm.updateTableCell(tid, 0, 1, "Price")
+        vm.updateTableCell(tid, 1, 0, "Pen")
+        vm.updateTableCell(tid, 1, 1, "20k")
+        vm.updateTableCell(tid, 2, 0, "Bag")
+        vm.updateTableCell(tid, 2, 1, "150k")
+
+        vm.sortTableByColumn(tid, col = 1, ascending = false)
+        val sortedRows = vm.state.tables.single().rows
+        assertEquals("Bag", sortedRows[1][0])
+        assertEquals("Pen", sortedRows[2][0])
+
+        vm.insertTableRowAt(tid, afterRow = 0)
+        assertEquals(4, vm.state.tables.single().rows.size)
+        vm.insertTableColumnAt(tid, afterCol = 0)
+        assertEquals(3, vm.state.tables.single().columnCount)
+    }
 }

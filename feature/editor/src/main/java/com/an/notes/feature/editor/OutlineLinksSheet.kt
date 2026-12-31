@@ -16,13 +16,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.filled.AddLink
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CallReceived
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.NoteAdd
 import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -44,12 +47,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.an.notes.core.common.rich.HeadingEntry
 import com.an.notes.core.common.rich.NoteLinkCandidate
+import com.an.notes.core.common.text.SmartTextAnalyzer
 
 /**
  * Bảng công cụ **Mục lục & Liên kết** kiểu Notion/Obsidian (100% offline):
  * - Tab 0: Mục lục tự động từ H1–H3 (chạm để nhảy con trỏ tới đoạn tương ứng).
- * - Tab 1: Liên kết `[[Ghi chú]]` đi ra (mở ghi chú có sẵn, tạo mới nếu chưa có, hoặc chèn nhanh).
- * - Tab 2: Backlinks — danh sách ghi chú khác đang trỏ về ghi chú hiện tại.
+ * - Tab 1: Liên kết `[[Ghi chú]]` đi ra (xem nhanh, mở ghi chú có sẵn, tạo mới nếu chưa có, hoặc chèn nhanh).
+ * - Tab 2: Backlinks & Ghi chú liên quan gợi ý theo nội dung.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,14 +63,26 @@ fun OutlineLinksSheet(
     backlinks: List<NoteLinkCandidate>,
     allCandidates: List<NoteLinkCandidate>,
     currentNoteId: Long,
+    currentTitle: String = "",
+    currentPlainBody: String = "",
     onDismiss: () -> Unit,
     onJumpToHeading: (Int) -> Unit,
     onOpenNote: (Long) -> Unit,
+    onPeekNote: (NoteLinkCandidate) -> Unit = {},
     onCreateLinkedNote: (String) -> Unit,
     onInsertLinkText: (String) -> Unit,
 ) {
     var tab by remember { mutableIntStateOf(0) }
     var showInsertPicker by remember { mutableStateOf(false) }
+    val relatedNotes = remember(currentNoteId, currentTitle, currentPlainBody, allCandidates) {
+        SmartTextAnalyzer.findRelatedNotes(
+            currentId = currentNoteId,
+            currentTitle = currentTitle,
+            currentPlainBody = currentPlainBody,
+            candidates = allCandidates,
+            limit = 4,
+        )
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -247,7 +263,7 @@ fun OutlineLinksSheet(
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                                .padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             Icon(
@@ -273,6 +289,18 @@ fun OutlineLinksSheet(
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
                                             }
+                                            if (target != null) {
+                                                IconButton(onClick = {
+                                                    onDismiss()
+                                                    onPeekNote(target)
+                                                }) {
+                                                    Icon(
+                                                        Icons.Default.Visibility,
+                                                        contentDescription = stringResource(R.string.editor_outline_peek),
+                                                        modifier = Modifier.size(18.dp),
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -281,13 +309,13 @@ fun OutlineLinksSheet(
                     }
                 }
                 else -> {
-                    if (backlinks.isEmpty()) {
+                    if (backlinks.isEmpty() && relatedNotes.isEmpty()) {
                         EmptyTabHint(stringResource(R.string.editor_backlinks_empty))
                     } else {
                         LazyColumn(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(260.dp)
+                                .height(280.dp)
                                 .padding(horizontal = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
@@ -305,7 +333,7 @@ fun OutlineLinksSheet(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                                            .padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Icon(
@@ -321,7 +349,88 @@ fun OutlineLinksSheet(
                                             fontWeight = FontWeight.Medium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
                                         )
+                                        IconButton(onClick = {
+                                            onDismiss()
+                                            onPeekNote(ref)
+                                        }) {
+                                            Icon(
+                                                Icons.Default.Visibility,
+                                                contentDescription = stringResource(R.string.editor_outline_peek),
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (relatedNotes.isNotEmpty()) {
+                                item(key = "related_header") {
+                                    Row(
+                                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(
+                                            Icons.Default.AutoAwesome,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = stringResource(R.string.editor_outline_related),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                }
+                                items(relatedNotes, key = { "rel-${it.id}" }) { rel ->
+                                    val fullCand = allCandidates.firstOrNull { it.id == rel.id }
+                                    Surface(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                onOpenNote(rel.id)
+                                                onDismiss()
+                                            },
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Link,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(17.dp),
+                                            )
+                                            Spacer(Modifier.width(10.dp))
+                                            Text(
+                                                text = rel.title.ifBlank { linkFallbackTitle(rel.id) },
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            if (fullCand != null) {
+                                                IconButton(onClick = {
+                                                    onDismiss()
+                                                    onPeekNote(fullCand)
+                                                }) {
+                                                    Icon(
+                                                        Icons.Default.Visibility,
+                                                        contentDescription = stringResource(R.string.editor_outline_peek),
+                                                        modifier = Modifier.size(18.dp),
+                                                    )
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }

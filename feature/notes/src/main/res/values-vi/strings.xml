@@ -157,4 +157,46 @@
     <string name="pinned_reorder_hint">Nhấn giữ và kéo biểu tượng để đổi thứ tự</string>
     <string name="pinned_reorder_cd">Sắp xếp ghi chú ghim</string>
     <string name="pinned_reorder_done">Xong</string>
+
+    <string name="quick_capture_placeholder">Ghi nhanh ý tưởng hoặc danh sách việc…</string>
+    <string name="quick_capture_checklist_cd">Chuyển ghi nhanh dạng việc làm</string>
+    <string name="quick_capture_save">Lưu ghi chú nhanh</string>
+    <string name="quick_capture_reminder_chip">Nhắc %1$s</string>
+
+    <string name="task_hub_title">Việc cần làm hôm nay</string>
+    <string name="task_hub_empty">Tuyệt vời! Bạn đã xong toàn bộ công việc.</string>
+    <string name="task_hub_remaining">Còn %1$d việc trong %2$d ghi chú</string>
+    <string name="task_hub_open_note">Mở ghi chú</string>
+
+    <string name="reminder_mark_done">Xong</string>
+    <string name="reminder_snooze_1h">+1 giờ</string>
+
+    <string name="notes_sheet_tonight_reminder">Nhắc tối nay (20:00)</string>
+    <string name="notes_sheet_tomorrow_reminder">Nhắc sáng mai (09:00)</string>
+    <string name="notes_sheet_copy_text">Sao chép nội dung</string>
+    <string name="notes_copied_toast">Đã sao chép nội dung ghi chú</string>
+    <string name="notes_reminder_set_toast">Đã đặt nhắc hẹn lúc %1$s</string>
+
+    <string name="notes_batch_merge">Gộp ghi chú</string>
+    <string name="notes_merge_dialog_title">Gộp %1$d ghi chú</string>
+    <string name="notes_merge_title_hint">Tiêu đề ghi chú sau khi gộp</string>
+    <string name="notes_merge_default_title">Ghi chú tổng hợp</string>
+    <string name="notes_merge_done">Đã gộp thành ghi chú mới</string>
+
+    <string name="notes_import_md">Nhập file Markdown (.md)</string>
+    <string name="notes_import_md_error">Không thể đọc tệp Markdown</string>
+
+    <string name="search_chip_image">Có ảnh</string>
+    <string name="search_chip_checklist">Có việc làm</string>
+    <string name="search_chip_audio">Có ghi âm</string>
+    <string name="search_chip_table">Có bảng</string>
+    <string name="search_chip_undone">Chưa xong</string>
+    <string name="search_recent_label">Gần đây:</string>
+
+    <string name="cal_create_for_day">Tạo ghi chú / nhắc ngày này</string>
+
+    <string name="cmd_action_filter_undone">Lọc ghi chú còn việc chưa xong</string>
+    <string name="cmd_action_open_longest">Mở ghi chú dài nhất</string>
+    <string name="cmd_action_import_md">Nhập tệp Markdown (.md)</string>
+    <string name="cmd_natural_create_reminder">Tạo nhắc hẹn: \"%1$s\" (%2$s)</string>
 </resources>

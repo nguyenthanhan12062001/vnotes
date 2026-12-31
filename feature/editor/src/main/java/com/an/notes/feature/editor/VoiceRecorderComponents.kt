@@ -287,6 +287,7 @@ fun ActiveRecordingBanner(
 fun AudioAttachmentList(
     attachments: List<NoteAttachment>,
     onRemove: (NoteAttachment) -> Unit,
+    onInsertTimestamp: ((String) -> Unit)? = null,
 ) {
     val audios = remember(attachments) {
         attachments.filter { it.type == AttachmentType.AUDIO }
@@ -402,6 +403,26 @@ fun AudioAttachmentList(
                                 fontWeight = FontWeight.Medium,
                             )
                             Spacer(Modifier.weight(1f))
+                            if (isPlaying && onInsertTimestamp != null) {
+                                val stamp = formatDuration(progressMs)
+                                Box(
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(MaterialTheme.colorScheme.secondaryContainer)
+                                        .clickable { onInsertTimestamp("[$stamp]") }
+                                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.editor_audio_insert_timestamp, stamp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    )
+                                }
+                                Spacer(Modifier.width(6.dp))
+                            }
                             Box(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()

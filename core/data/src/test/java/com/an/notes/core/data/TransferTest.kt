@@ -141,4 +141,20 @@ class TransferTest {
         val result = Transfer.readBounded(ByteArrayInputStream(text.toByteArray()), max = 1024)
         assertEquals(text, String(result!!))
     }
+
+    @Test
+    fun inspectBackupPreview_readsZipCountsWithoutDatabaseWrites() {
+        val plain = NoteEntity(title = "Note A", body = "Alpha", updatedAt = 123456L)
+        val export = Transfer.buildExport(
+            rows = listOf(plain to listOf("work")),
+        )
+        val out = java.io.ByteArrayOutputStream()
+        assertTrue(Transfer.writeZipBackup(out, export, java.io.File("."), null))
+        val preview = Transfer.inspectBackupPreview(out.toByteArray())
+            as Transfer.BackupPreviewPlan.Success
+        assertEquals(1, preview.summary.noteCount)
+        assertTrue(preview.summary.isZipBundle)
+        assertEquals(false, preview.summary.isEncrypted)
+        assertEquals(123456L, preview.summary.exportedAt)
+    }
 }

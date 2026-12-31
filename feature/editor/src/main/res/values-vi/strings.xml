@@ -302,4 +302,46 @@
     <string name="editor_template_meeting_body">\nBiên bản họp — %1$s\n• Thành phần: \n• Nội dung chính: \n• Việc cần làm tiếp theo:\n  - \n</string>
     <string name="editor_template_daily_body">\nKế hoạch ngày %1$s\nƯu tiên hàng đầu:\n1. \n2. \n3. \nGhi chú cuối ngày:\n</string>
     <string name="editor_template_table_body">\n| Cột 1 | Cột 2 | Cột 3 |\n| --- | --- | --- |\n| ... | ... | ... |\n| ... | ... | ... |\n</string>
+
+    <string name="editor_md_detected_banner">Phát hiện cú pháp Markdown (.md)</string>
+    <string name="editor_md_mode_source">Mã nguồn (.md)</string>
+    <string name="editor_md_mode_rendered">Hiển thị</string>
+    <string name="editor_md_to_rich">Sang Rich Text</string>
+    <string name="editor_md_switch_on">Dùng chế độ .md</string>
+    <string name="editor_md_source_hint">Mã nguồn Markdown gốc (# Tiêu đề, **đậm**, ```code```, - [ ] việc, | bảng |)…</string>
+    <string name="editor_md_copy_code">Chép code</string>
+    <string name="editor_md_code_copied">Đã sao chép đoạn code.</string>
+    <string name="editor_menu_import_markdown">Nhập file Markdown (.md)</string>
+    <string name="editor_md_imported">Đã nhập nội dung từ file .md.</string>
+    <string name="editor_md_import_error">Không đọc được file Markdown.</string>
+
+    <string name="editor_smart_reminder_chip">Đặt nhắc %1$s</string>
+    <string name="editor_smart_reminder_applied">Đã đặt lịch nhắc lúc %1$s.</string>
+    <string name="editor_smart_tags_suggest">Gợi ý thẻ:</string>
+    <string name="editor_autocomplete_notes">Liên kết ghi chú</string>
+    <string name="editor_autocomplete_tags">Thẻ</string>
+    <string name="editor_peek_title">Xem nhanh ghi chú</string>
+    <string name="editor_peek_copy">Chép nội dung</string>
+    <string name="editor_peek_open">Mở toàn bộ</string>
+    <string name="editor_peek_copied">Đã sao chép nội dung xem nhanh.</string>
+
+    <string name="editor_checklist_move_done">Đẩy xong xuống</string>
+    <string name="editor_checklist_clear_done">Xoá mục xong</string>
+    <string name="editor_checklist_move_up">Đưa lên</string>
+    <string name="editor_checklist_move_down">Đưa xuống</string>
+
+    <string name="editor_table_sort_col">Sắp cột</string>
+    <string name="editor_table_sum_label">Tổng</string>
+    <string name="editor_table_avg_label">TB</string>
+
+    <string name="editor_audio_insert_timestamp">+ %1$s</string>
+    <string name="editor_audio_timestamp_added">Đã chèn mốc thời gian %1$s.</string>
+
+    <string name="editor_history_diff_show">So sánh</string>
+    <string name="editor_history_diff_hide">Ẩn so sánh</string>
+    <string name="editor_history_copy_snippet">Chép</string>
+    <string name="editor_history_copied">Đã sao chép nội dung phiên bản.</string>
+
+    <string name="editor_outline_related">Ghi chú liên quan</string>
+    <string name="editor_outline_peek">Xem nhanh</string>
 </resources>

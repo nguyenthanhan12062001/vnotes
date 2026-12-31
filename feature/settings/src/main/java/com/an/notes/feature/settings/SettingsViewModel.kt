@@ -46,6 +46,12 @@ import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
 
+data class PendingBackupPreview(
+    val uri: Uri,
+    val isZip: Boolean,
+    val summary: Transfer.BackupPreviewSummary,
+)
+
 class SettingsViewModel(
     private val repository: NotesRepository,
     private val settingsStore: SettingsStore,
@@ -55,6 +61,9 @@ class SettingsViewModel(
         private set
 
     var busy by mutableStateOf(false)
+        private set
+
+    var pendingBackupPreview by mutableStateOf<PendingBackupPreview?>(null)
         private set
 
     private val _insights = MutableStateFlow(InsightsSnapshot())
@@ -361,6 +370,68 @@ class SettingsViewModel(
             finishBusyWithMessage(formatImportMessage(result, conflictMode))
             if (result.getOrNull() is Plan.Imported) {
                 refreshInsights(appContext)
+            }
+        }
+    }
+
+    fun dismissBackupPreview() {
+        pendingBackupPreview = null
+    }
+
+    /** Đọc tóm tắt file sao lưu (.vnotes ZIP hoặc JSON) trước khi ghi vào DB. */
+    fun inspectBackup(
+        context: Context,
+        uri: Uri,
+        isZip: Boolean,
+        phrase: String? = null,
+    ) {
+        if (busy) return
+        viewModelScope.launch {
+            busy = true
+            val chars = phrase?.toCharArray() ?: CharArray(0)
+            val phraseOrNull = chars.takeIf { it.isNotEmpty() }
+            val appContext = context.applicationContext
+            val previewResult = runCatching {
+                val bytes = withContext(Dispatchers.IO) {
+                    val stream = appContext.contentResolver.openInputStream(uri)
+                        ?: error("open failed")
+                    stream.use {
+                        Transfer.readBounded(
+                            it,
+                            if (isZip) ExportPayload.MAX_ZIP_IMPORT_BYTES else ExportPayload.MAX_IMPORT_BYTES,
+                        )
+                    }
+                }
+                if (bytes == null) {
+                    Transfer.BackupPreviewPlan.Failure(ImportError.TOO_LARGE)
+                } else {
+                    withContext(Dispatchers.Default) {
+                        Transfer.inspectBackupPreview(bytes, phraseOrNull)
+                    }
+                }
+            }
+            PasswordCrypto.wipe(chars)
+            Snapshot.withMutableSnapshot {
+                busy = false
+                previewResult.fold(
+                    onSuccess = { plan ->
+                        when (plan) {
+                            is Transfer.BackupPreviewPlan.Success -> {
+                                pendingBackupPreview = PendingBackupPreview(
+                                    uri = uri,
+                                    isZip = isZip,
+                                    summary = plan.summary,
+                                )
+                            }
+                            is Transfer.BackupPreviewPlan.Failure -> {
+                                message = UiText.res(plan.error.messageRes())
+                            }
+                        }
+                    },
+                    onFailure = {
+                        message = UiText.res(R.string.settings_import_failed)
+                    },
+                )
             }
         }
     }

@@ -95,10 +95,16 @@ fun ColorPickerGrid(selected: Int, onSelect: (Int) -> Unit) {
     }
 }
 
-/** Hàng thẻ gọn gàng kiểu Keep. */
+/** Hàng thẻ gọn gàng kiểu Keep, kèm chip gợi ý thẻ thông minh chạm 1 lần. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun TagRow(tags: List<String>, onRemove: (String) -> Unit, onAdd: () -> Unit) {
+fun TagRow(
+    tags: List<String>,
+    onRemove: (String) -> Unit,
+    onAdd: () -> Unit,
+    suggestedTags: List<String> = emptyList(),
+    onAcceptSuggestedTag: (String) -> Unit = {},
+) {
     val removeLabel = stringResource(R.string.editor_tag_remove)
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
@@ -121,6 +127,17 @@ fun TagRow(tags: List<String>, onRemove: (String) -> Unit, onAdd: () -> Unit) {
                         modifier = Modifier.size(15.dp),
                     )
                 },
+            )
+        }
+        suggestedTags.forEach { sug ->
+            AssistChip(
+                onClick = { onAcceptSuggestedTag(sug) },
+                shape = RoundedCornerShape(999.dp),
+                colors = AssistChipDefaults.assistChipColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.48f),
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+                label = { Text("+ #$sug") },
             )
         }
         AssistChip(

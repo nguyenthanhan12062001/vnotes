@@ -302,4 +302,46 @@
     <string name="editor_template_meeting_body">\nMeeting notes — %1$s\n• Attendees: \n• Key points: \n• Action items:\n  - \n</string>
     <string name="editor_template_daily_body">\nDaily plan — %1$s\nTop priorities:\n1. \n2. \n3. \nEnd-of-day notes:\n</string>
     <string name="editor_template_table_body">\n| Column 1 | Column 2 | Column 3 |\n| --- | --- | --- |\n| ... | ... | ... |\n| ... | ... | ... |\n</string>
+
+    <string name="editor_md_detected_banner">Markdown (.md) detected</string>
+    <string name="editor_md_mode_source">Source (.md)</string>
+    <string name="editor_md_mode_rendered">Rendered</string>
+    <string name="editor_md_to_rich">To Rich Text</string>
+    <string name="editor_md_switch_on">Use Markdown</string>
+    <string name="editor_md_source_hint">Raw Markdown (# Heading, **bold**, ```code```, - [ ] task, | table |)…</string>
+    <string name="editor_md_copy_code">Copy code</string>
+    <string name="editor_md_code_copied">Code copied.</string>
+    <string name="editor_menu_import_markdown">Import Markdown (.md)</string>
+    <string name="editor_md_imported">Imported Markdown file.</string>
+    <string name="editor_md_import_error">Could not read Markdown file.</string>
+
+    <string name="editor_smart_reminder_chip">Remind %1$s</string>
+    <string name="editor_smart_reminder_applied">Reminder set for %1$s.</string>
+    <string name="editor_smart_tags_suggest">Suggested tags:</string>
+    <string name="editor_autocomplete_notes">Link note</string>
+    <string name="editor_autocomplete_tags">Tag</string>
+    <string name="editor_peek_title">Quick note preview</string>
+    <string name="editor_peek_copy">Copy text</string>
+    <string name="editor_peek_open">Open full note</string>
+    <string name="editor_peek_copied">Copied preview text.</string>
+
+    <string name="editor_checklist_move_done">Done to bottom</string>
+    <string name="editor_checklist_clear_done">Clear done</string>
+    <string name="editor_checklist_move_up">Move up</string>
+    <string name="editor_checklist_move_down">Move down</string>
+
+    <string name="editor_table_sort_col">Sort col</string>
+    <string name="editor_table_sum_label">Sum</string>
+    <string name="editor_table_avg_label">Avg</string>
+
+    <string name="editor_audio_insert_timestamp">+ %1$s</string>
+    <string name="editor_audio_timestamp_added">Inserted timestamp %1$s.</string>
+
+    <string name="editor_history_diff_show">Compare diff</string>
+    <string name="editor_history_diff_hide">Hide diff</string>
+    <string name="editor_history_copy_snippet">Copy</string>
+    <string name="editor_history_copied">Copied revision text.</string>
+
+    <string name="editor_outline_related">Related notes</string>
+    <string name="editor_outline_peek">Quick peek</string>
 </resources>

@@ -64,6 +64,9 @@ interface NoteDao {
     @Query("UPDATE notes SET reminderAt = :reminderAt, updatedAt = :now WHERE id = :noteId")
     suspend fun setReminderAt(noteId: Long, reminderAt: Long?, now: Long)
 
+    @Query("UPDATE notes SET reminderAt = :reminderAt, reminderRepeat = :repeat, updatedAt = :now WHERE id = :noteId")
+    suspend fun setReminder(noteId: Long, reminderAt: Long?, repeat: String, now: Long)
+
     @Query("SELECT COUNT(*) FROM notes WHERE trashed = 1")
     suspend fun trashCount(): Int
 

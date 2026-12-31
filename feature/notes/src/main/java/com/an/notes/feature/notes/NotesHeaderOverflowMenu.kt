@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.MoreVert
@@ -53,6 +54,7 @@ fun NotesHeaderOverflowMenu(
     onOpenGraph: () -> Unit,
     onSort: (SortMode) -> Unit,
     onSettings: () -> Unit,
+    onImportMarkdown: (() -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val primary = MaterialTheme.colorScheme.primary
@@ -76,6 +78,7 @@ fun NotesHeaderOverflowMenu(
         SortMode.TITLE_ASC to stringResource(R.string.notes_sort_title_asc),
     )
     val settingsLabel = stringResource(CoreR.string.action_settings)
+    val importMdLabel = stringResource(R.string.notes_import_md)
 
     Box {
         IconButton(
@@ -208,6 +211,17 @@ fun NotesHeaderOverflowMenu(
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
+                if (onImportMarkdown != null) {
+                    DropdownMenuItem(
+                        leadingIcon = { Icon(Icons.Default.Code, contentDescription = null) },
+                        text = { Text(importMdLabel) },
+                        onClick = {
+                            expanded = false
+                            onImportMarkdown()
+                        },
+                        modifier = Modifier.testTag("import_md_button"),
+                    )
+                }
                 DropdownMenuItem(
                     leadingIcon = { Icon(Icons.Default.Settings, contentDescription = null) },
                     text = { Text(settingsLabel) },

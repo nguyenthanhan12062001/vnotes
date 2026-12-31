@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.widget.Toast
@@ -130,6 +131,7 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -140,6 +142,7 @@ import com.an.notes.core.common.rich.RichBlockType
 import com.an.notes.core.common.rich.RichDocument
 import com.an.notes.core.common.rich.RichEditorEngine
 import com.an.notes.core.common.rich.WebLinksHelper
+import com.an.notes.core.common.text.SmartTextAnalyzer
 import com.an.notes.core.data.db.NoteEntity
 import com.an.notes.core.data.security.BiometricGate
 import com.an.notes.core.ui.R as CoreR
@@ -159,6 +162,7 @@ import com.an.notes.core.ui.theme.noteContainerColor
 import com.an.notes.core.ui.theme.paragraphShadingColor
 import com.an.notes.core.ui.theme.richHighlightColor
 import com.an.notes.core.ui.theme.richTextColor
+import java.nio.charset.StandardCharsets
 import java.util.Locale
 
 /**
@@ -201,6 +205,7 @@ fun EditorScreen(
     val revisions by vm.revisionsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val existingNotebooks by vm.notebooksFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val allNoteRows by vm.allNotesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val allTags by vm.allTagsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
     // Hiệu ứng lật trang giấy 3D nhẹ + âm thanh sột soạt tùy chọn khi mở ghi chú ở chế độ Sổ tay
     val flipAnim = remember(state.id) { Animatable(if (isNotebookMode) 1f else 0f) }
@@ -228,6 +233,8 @@ fun EditorScreen(
     var showSaveTemplateDialog by remember { mutableStateOf(false) }
     var showDecorateSheet by remember { mutableStateOf(false) }
     var showOutlineLinksSheet by remember { mutableStateOf(false) }
+    var peekTarget by remember { mutableStateOf<NoteLinkCandidate?>(null) }
+    var dismissedSmartReminder by remember(state.id) { mutableStateOf(false) }
     var zenMode by remember { mutableStateOf(false) }
     var showBookReader by remember { mutableStateOf(false) }
     var isRecordingAudio by remember { mutableStateOf(false) }
@@ -238,6 +245,40 @@ fun EditorScreen(
     var activeMatchIdx by remember { mutableIntStateOf(0) }
     var authError by remember { mutableStateOf<String?>(null) }
     var mediaRevision by remember { mutableIntStateOf(0) }
+
+    val candidates = remember(allNoteRows) {
+        allNoteRows.map { row ->
+            NoteLinkCandidate(
+                id = row.note.id,
+                title = row.note.title,
+                body = row.note.body,
+                locked = row.note.locked,
+                trashed = row.note.trashed,
+            )
+        }
+    }
+    val knownTags = remember(allTags) { allTags.map { it.name } }
+    val plainBodyForAnalysis = if (state.isMarkdownMode) state.body else state.richDoc.text
+    val suggestedTags = remember(
+        state.title,
+        plainBodyForAnalysis,
+        state.tags,
+        knownTags,
+        state.contentHidden,
+        state.isChecklist,
+    ) {
+        if (state.contentHidden || state.isChecklist) {
+            emptyList()
+        } else {
+            SmartTextAnalyzer.suggestTags(
+                title = state.title,
+                bodyPlainText = plainBodyForAnalysis,
+                existingNoteTags = state.tags,
+                allKnownTags = knownTags,
+                limit = 3,
+            )
+        }
+    }
 
     val scrollState = rememberScrollState()
     var scrollRestored by remember(state.id) { mutableStateOf(false) }
@@ -285,7 +326,9 @@ fun EditorScreen(
         state.loaded,
         state.contentHidden,
         state.title,
+        state.body,
         state.richDoc,
+        state.markdownMode,
         state.items,
         state.tables,
         state.attachments,
@@ -444,6 +487,35 @@ fun EditorScreen(
                 }
                 if (attachment != null) {
                     vm.addAttachment(attachment)
+                }
+            }
+        }
+    }
+
+    val mdImportError = stringResource(R.string.editor_md_import_error)
+    val mdLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val loaded = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val fileName = context.contentResolver
+                            .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                            ?.use { cur ->
+                                val idx = cur.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                                if (idx >= 0 && cur.moveToFirst()) cur.getString(idx) else null
+                            }
+                        val text = context.contentResolver.openInputStream(uri)
+                            ?.bufferedReader(StandardCharsets.UTF_8)
+                            ?.use { it.readText() }
+                        if (text != null) fileName to text else null
+                    }.getOrNull()
+                }
+                if (loaded != null) {
+                    vm.importMarkdownContent(loaded.first, loaded.second)
+                } else {
+                    Toast.makeText(context, mdImportError, Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -666,6 +738,9 @@ fun EditorScreen(
                             onOpenOutlineLinks = { showOutlineLinksSheet = true },
                             onToggleZen = { zenMode = true },
                             onOpenReader = { showBookReader = true },
+                            onImportMarkdown = {
+                                mdLauncher.launch(arrayOf("text/markdown", "text/plain", "application/octet-stream", "*/*"))
+                            },
                         )
                     },
                 )
@@ -724,6 +799,92 @@ fun EditorScreen(
                         .fillMaxWidth()
                         .imePadding(),
                 ) {
+                    val reminderSuggestion = remember(
+                        state.title,
+                        plainBodyForAnalysis,
+                        state.reminderAt,
+                        dismissedSmartReminder,
+                    ) {
+                        if (state.reminderAt == null && !dismissedSmartReminder) {
+                            SmartTextAnalyzer.extractSuggestedReminder("${state.title}\n$plainBodyForAnalysis")
+                        } else {
+                            null
+                        }
+                    }
+                    AnimatedVisibility(
+                        visible = reminderSuggestion != null,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut(),
+                    ) {
+                        val rem = reminderSuggestion
+                        if (rem != null) {
+                            val formattedRem = formatTime(rem.triggerAtMillis, locale)
+                            SmartReminderSuggestionBar(
+                                suggestion = rem,
+                                formattedTime = formattedRem,
+                                onApply = {
+                                    vm.setReminder(rem.triggerAtMillis, RepeatMode.NONE)
+                                    ensureNotificationPermission(notificationPermission)
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.editor_smart_reminder_applied, formattedRem),
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                },
+                                onDismiss = { dismissedSmartReminder = true },
+                            )
+                        }
+                    }
+
+                    if (state.markdownMode != MarkdownViewMode.RENDERED) {
+                        val activeAutocomplete = remember(bodyField.text, bodyField.selection) {
+                            if (bodyField.selection.collapsed) {
+                                SmartTextAnalyzer.detectCursorTrigger(bodyField.text, bodyField.selection.start)
+                            } else {
+                                null
+                            }
+                        }
+                        if (activeAutocomplete != null) {
+                            CursorAutocompletePopup(
+                                trigger = activeAutocomplete,
+                                candidates = candidates,
+                                currentNoteId = state.id,
+                                knownTags = knownTags,
+                                suggestedTags = suggestedTags,
+                                onSelectWikiLink = { repStart, repEnd, targetTitle ->
+                                    val inserted = "[[$targetTitle]] "
+                                    if (state.isMarkdownMode) {
+                                        val cur = state.body
+                                        val s = repStart.coerceIn(0, cur.length)
+                                        val e = repEnd.coerceIn(s, cur.length)
+                                        val next = cur.substring(0, s) + inserted + cur.substring(e)
+                                        val nextCursor = (s + inserted.length).coerceIn(0, next.length)
+                                        vm.updateMarkdownSource(next)
+                                        bodyField = TextFieldValue(next, TextRange(nextCursor))
+                                    } else {
+                                        applyEditResult(vm.replaceMatch(repStart until repEnd, inserted))
+                                    }
+                                },
+                                onSelectTag = { repStart, repEnd, tag ->
+                                    val replacement = "#$tag "
+                                    if (state.isMarkdownMode) {
+                                        val cur = state.body
+                                        val s = repStart.coerceIn(0, cur.length)
+                                        val e = repEnd.coerceIn(s, cur.length)
+                                        val next = cur.substring(0, s) + replacement + cur.substring(e)
+                                        val nextCursor = (s + replacement.length).coerceIn(0, next.length)
+                                        vm.updateMarkdownSource(next)
+                                        bodyField = TextFieldValue(next, TextRange(nextCursor))
+                                    } else {
+                                        applyEditResult(vm.replaceMatch(repStart until repEnd, replacement))
+                                    }
+                                    vm.addTag(tag)
+                                },
+                            )
+                        }
+                    }
+
+                    if (!state.isMarkdownMode) {
                     val slashTrigger = remember(bodyField.text, bodyField.selection.start) {
                         detectSlashTrigger(bodyField.text, bodyField.selection.start)
                     }
@@ -854,6 +1015,7 @@ fun EditorScreen(
                         onToggleFind = { showFindBar = !showFindBar },
                         onClearFormat = { vm.clearFormatting(bodyField.selection.start, bodyField.selection.end) },
                     )
+                    }
                 }
             }
         },
@@ -974,7 +1136,13 @@ fun EditorScreen(
                     onPickNotebook = { showNotebookDialog = true },
                 )
                 Spacer(Modifier.height(6.dp))
-                TagRow(tags = state.tags, onRemove = vm::removeTag, onAdd = { showTagDialog = true })
+                TagRow(
+                    tags = state.tags,
+                    onRemove = vm::removeTag,
+                    onAdd = { showTagDialog = true },
+                    suggestedTags = suggestedTags,
+                    onAcceptSuggestedTag = vm::addTag,
+                )
                 val reminderAt = state.reminderAt
                 if (reminderAt != null) {
                     Spacer(Modifier.height(8.dp))
@@ -982,6 +1150,15 @@ fun EditorScreen(
                         reminderAt = reminderAt,
                         repeatMode = state.reminderRepeat,
                         onClick = { showReminderDialog = true },
+                    )
+                }
+                if (!state.isChecklist) {
+                    Spacer(Modifier.height(6.dp))
+                    MarkdownModeBanner(
+                        mode = state.markdownMode,
+                        detected = state.markdownDetected,
+                        onSelectMode = vm::setMarkdownMode,
+                        onConvertToRichText = vm::convertMarkdownToRichText,
                     )
                 }
             }
@@ -1026,6 +1203,30 @@ fun EditorScreen(
                         vm.removeAttachment(item.id)
                         scope.launch(Dispatchers.IO) { AttachmentStorage.deleteFile(context, item.path) }
                     },
+                    onInsertTimestamp = if (!state.contentHidden && !state.isChecklist) {
+                        { stamp ->
+                            val inserted = " $stamp "
+                            if (state.isMarkdownMode) {
+                                val cur = state.body
+                                val pos = bodyField.selection.start.coerceIn(0, cur.length)
+                                val next = cur.substring(0, pos) + inserted + cur.substring(pos)
+                                val nextCursor = (pos + inserted.length).coerceIn(0, next.length)
+                                vm.updateMarkdownSource(next)
+                                bodyField = TextFieldValue(next, TextRange(nextCursor))
+                            } else {
+                                applyEditResult(
+                                    vm.insertSnippet(inserted, bodyField.selection.start, bodyField.selection.end),
+                                )
+                            }
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.editor_audio_timestamp_added, stamp),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    } else {
+                        null
+                    },
                 )
             }
 
@@ -1037,6 +1238,54 @@ fun EditorScreen(
                     fontFamily = activeFontFamily,
                     fontScale = activeFontScale,
                 )
+            } else if (state.markdownMode == MarkdownViewMode.RENDERED) {
+                MarkdownPreviewPane(
+                    markdown = state.body,
+                    fontFamily = activeFontFamily,
+                    fontScale = activeFontScale,
+                    onToggleTaskLine = vm::toggleMarkdownTaskLine,
+                    onSwitchToSource = { vm.setMarkdownMode(MarkdownViewMode.SOURCE) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 420.dp),
+                )
+            } else if (state.markdownMode == MarkdownViewMode.SOURCE) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 16.dp),
+                ) {
+                    if (bodyField.text.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.editor_md_source_hint),
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontFamily = FontFamily.Monospace,
+                                lineHeight = 24.sp,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                        )
+                    }
+                    BasicTextField(
+                        value = bodyField,
+                        onValueChange = { new ->
+                            bodyField = new
+                            if (new.text != state.body) {
+                                vm.updateMarkdownSource(new.text)
+                            }
+                        },
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 14.sp,
+                            lineHeight = 23.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 520.dp)
+                            .testTag("editor_markdown_source_input"),
+                    )
+                }
             } else if (state.preview) {
                 Box(
                     modifier = Modifier
@@ -1164,6 +1413,9 @@ fun EditorScreen(
                     onRemoveCol = vm::removeTableColumn,
                     onToggleHeader = vm::toggleTableHeader,
                     onDeleteTable = vm::removeTable,
+                    onInsertRowAt = vm::insertTableRowAt,
+                    onInsertColAt = vm::insertTableColumnAt,
+                    onSortCol = vm::sortTableByColumn,
                 )
             }
 
@@ -1400,25 +1652,14 @@ fun EditorScreen(
     if (showBookReader) {
         BookReaderDialog(
             title = state.title,
-            bodyText = state.richDoc.text.ifBlank { bodyField.text },
+            bodyText = if (state.isMarkdownMode) state.body else state.richDoc.text.ifBlank { bodyField.text },
             onDismiss = { showBookReader = false },
         )
     }
 
     if (showOutlineLinksSheet) {
-        val candidates = remember(allNoteRows) {
-            allNoteRows.map { row ->
-                NoteLinkCandidate(
-                    id = row.note.id,
-                    title = row.note.title,
-                    body = row.note.body,
-                    locked = row.note.locked,
-                    trashed = row.note.trashed,
-                )
-            }
-        }
         val headings = remember(state.richDoc) { NoteLinksHelper.extractHeadings(state.richDoc) }
-        val outgoing = remember(state.richDoc.text) { NoteLinksHelper.extractWikiLinks(state.richDoc.text) }
+        val outgoing = remember(plainBodyForAnalysis) { NoteLinksHelper.extractWikiLinks(plainBodyForAnalysis) }
         val backlinks = remember(state.id, state.title, candidates) {
             NoteLinksHelper.findBacklinks(state.id, state.title, candidates)
         }
@@ -1428,6 +1669,8 @@ fun EditorScreen(
             backlinks = backlinks,
             allCandidates = candidates,
             currentNoteId = state.id,
+            currentTitle = state.title,
+            currentPlainBody = plainBodyForAnalysis,
             onDismiss = { showOutlineLinksSheet = false },
             onJumpToHeading = { offset ->
                 val clamped = offset.coerceIn(0, bodyField.text.length)
@@ -1437,12 +1680,33 @@ fun EditorScreen(
                 vm.save()
                 onOpenLinkedNote(targetId)
             },
+            onPeekNote = { target -> peekTarget = target },
             onCreateLinkedNote = { title ->
                 vm.save()
                 onCreateLinkedNote(title)
             },
             onInsertLinkText = { linkText ->
-                applyEditResult(vm.insertSnippet(linkText, bodyField.selection.start, bodyField.selection.end))
+                if (state.isMarkdownMode) {
+                    val cur = state.body
+                    val pos = bodyField.selection.start.coerceIn(0, cur.length)
+                    val next = cur.substring(0, pos) + linkText + cur.substring(pos)
+                    val nextCursor = (pos + linkText.length).coerceIn(0, next.length)
+                    vm.updateMarkdownSource(next)
+                    bodyField = TextFieldValue(next, TextRange(nextCursor))
+                } else {
+                    applyEditResult(vm.insertSnippet(linkText, bodyField.selection.start, bodyField.selection.end))
+                }
+            },
+        )
+    }
+
+    peekTarget?.let { target ->
+        PeekLinkedNoteDialog(
+            target = target,
+            onDismiss = { peekTarget = null },
+            onOpenFullNote = { targetId ->
+                vm.save()
+                onOpenLinkedNote(targetId)
             },
         )
     }
@@ -1450,6 +1714,7 @@ fun EditorScreen(
     if (showHistorySheet) {
         RevisionHistorySheet(
             revisions = revisions,
+            currentPlainText = plainBodyForAnalysis,
             onDismiss = { showHistorySheet = false },
             onRestore = { rev ->
                 vm.restoreRevision(rev)
@@ -1507,9 +1772,18 @@ fun EditorScreen(
             },
             onExportMarkdown = {
                 showExportSheet = false
-                val md = NoteExportFormatter.toMarkdown(
-                    state.title, state.richDoc, state.isChecklist, state.items, state.tables,
-                )
+                val md = if (state.isMarkdownMode) {
+                    val trimmedTitle = state.title.trim()
+                    if (trimmedTitle.isNotEmpty() && !state.body.trimStart().startsWith("# ")) {
+                        "# $trimmedTitle\n\n${state.body}"
+                    } else {
+                        state.body
+                    }
+                } else {
+                    NoteExportFormatter.toMarkdown(
+                        state.title, state.richDoc, state.isChecklist, state.items, state.tables,
+                    )
+                }
                 scope.launch {
                     val file = withContext(Dispatchers.IO) {
                         NoteExporter.exportTextFile(context, state.title, md, "md")

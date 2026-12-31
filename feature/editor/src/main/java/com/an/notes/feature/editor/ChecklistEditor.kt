@@ -1,5 +1,6 @@
 package com.an.notes.feature.editor
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,13 +11,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.LowPriority
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -47,6 +54,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.an.notes.core.common.rich.WebLinksHelper
+import com.an.notes.core.ui.locale.LocalAppLanguage
+import com.an.notes.core.ui.locale.ProvideAppLocale
 import com.an.notes.core.ui.rich.WebLinkVisualTransformation
 import com.an.notes.core.ui.rich.openWebLinkSafely
 
@@ -59,10 +68,13 @@ fun ChecklistEditor(
 ) {
     val state = vm.state
     val context = LocalContext.current
+    val appLanguage = LocalAppLanguage.current
     val linkColor = MaterialTheme.colorScheme.primary
     val linkVisual = remember(linkColor) { WebLinkVisualTransformation(linkColor) }
     val removeLabel = stringResource(R.string.editor_checklist_remove)
     val openLinkLabel = stringResource(R.string.editor_cd_open_link)
+    val moveUpLabel = stringResource(R.string.editor_checklist_move_up)
+    val moveDownLabel = stringResource(R.string.editor_checklist_move_down)
     val doneCount = state.items.count { it.done }
     val totalCount = state.items.size
 
@@ -71,7 +83,7 @@ fun ChecklistEditor(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 10.dp),
+                    .padding(bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 LinearProgressIndicator(
@@ -91,9 +103,33 @@ fun ChecklistEditor(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            if (doneCount > 0) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (doneCount < totalCount) {
+                        AssistChip(
+                            onClick = vm::moveDoneItemsToBottom,
+                            leadingIcon = { Icon(Icons.Default.LowPriority, null, Modifier.size(16.dp)) },
+                            label = { Text(stringResource(R.string.editor_checklist_move_done)) },
+                            modifier = Modifier.testTag("checklist_move_done_chip"),
+                        )
+                    }
+                    AssistChip(
+                        onClick = vm::clearDoneItems,
+                        leadingIcon = { Icon(Icons.Default.CleaningServices, null, Modifier.size(16.dp)) },
+                        label = { Text(stringResource(R.string.editor_checklist_clear_done)) },
+                        modifier = Modifier.testTag("checklist_clear_done_chip"),
+                    )
+                }
+            }
         }
 
-        state.items.forEach { item ->
+        state.items.forEachIndexed { idx, item ->
             key(item.id) {
                 Surface(
                     modifier = Modifier
@@ -173,29 +209,53 @@ fun ChecklistEditor(
                                     expanded = showLinkMenu,
                                     onDismissRequest = { showLinkMenu = false },
                                 ) {
-                                    itemLinks.forEach { link ->
-                                        DropdownMenuItem(
-                                            text = {
-                                                Text(
-                                                    text = link.displayText,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            },
-                                            leadingIcon = {
-                                                Icon(
-                                                    Icons.Default.Language,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(18.dp),
-                                                )
-                                            },
-                                            onClick = {
-                                                showLinkMenu = false
-                                                openWebLinkSafely(context, link.url)
-                                            },
-                                        )
+                                    ProvideAppLocale(language = appLanguage) {
+                                        itemLinks.forEach { link ->
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        text = link.displayText,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        Icons.Default.Language,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(18.dp),
+                                                    )
+                                                },
+                                                onClick = {
+                                                    showLinkMenu = false
+                                                    openWebLinkSafely(context, link.url)
+                                                },
+                                            )
+                                        }
                                     }
                                 }
+                            }
+                        }
+                        if (totalCount > 1) {
+                            IconButton(
+                                onClick = { vm.moveChecklistItem(item.id, -1) },
+                                enabled = idx > 0,
+                            ) {
+                                Icon(
+                                    Icons.Default.ArrowUpward,
+                                    contentDescription = moveUpLabel,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                            IconButton(
+                                onClick = { vm.moveChecklistItem(item.id, 1) },
+                                enabled = idx < totalCount - 1,
+                            ) {
+                                Icon(
+                                    Icons.Default.ArrowDownward,
+                                    contentDescription = moveDownLabel,
+                                    modifier = Modifier.size(16.dp),
+                                )
                             }
                         }
                         IconButton(onClick = { vm.removeItem(item.id) }) {

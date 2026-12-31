@@ -14,11 +14,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Snooze
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -44,6 +47,9 @@ fun BentoDashboardCard(
     summary: DashboardSummary,
     onOpenNote: (Long) -> Unit,
     onOpenReminders: () -> Unit,
+    onOpenTaskHub: () -> Unit = {},
+    onCompleteReminder: (Long) -> Unit = {},
+    onSnoozeReminder: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val timeFormat = remember { SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()) }
@@ -170,7 +176,11 @@ fun BentoDashboardCard(
             ) {
                 if (summary.checklistTotal > 0) {
                     Surface(
-                        modifier = Modifier.weight(1f).testTag("bento_checklist_card"),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable(onClick = onOpenTaskHub)
+                            .testTag("bento_checklist_card"),
                         shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
@@ -210,39 +220,67 @@ fun BentoDashboardCard(
                     val remAt = remRow.note.reminderAt ?: 0L
                     Surface(
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(1.15f)
                             .clip(RoundedCornerShape(14.dp))
                             .clickable { onOpenReminders() }
                             .testTag("bento_reminder_card"),
                         shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
                     ) {
-                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.NotificationsActive,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.secondary,
-                                    modifier = Modifier.size(14.dp),
-                                )
+                        Row(
+                            modifier = Modifier.padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(vertical = 4.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.NotificationsActive,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.secondary,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = timeFormat.format(Date(remAt)),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        maxLines = 1,
+                                    )
+                                }
+                                Spacer(Modifier.height(2.dp))
                                 Text(
-                                    text = timeFormat.format(Date(remAt)),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
+                                    text = remRow.note.title.ifBlank { stringResource(R.string.notes_graph_untitled) },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 )
                             }
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = remRow.note.title.ifBlank { stringResource(R.string.notes_graph_untitled) },
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            )
+                            IconButton(
+                                onClick = { onSnoozeReminder(remRow.note.id) },
+                                modifier = Modifier.testTag("bento_reminder_snooze"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Snooze,
+                                    contentDescription = stringResource(R.string.reminder_snooze_1h),
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                            IconButton(
+                                onClick = { onCompleteReminder(remRow.note.id) },
+                                modifier = Modifier.testTag("bento_reminder_done"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = stringResource(R.string.reminder_mark_done),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                     }
                 }

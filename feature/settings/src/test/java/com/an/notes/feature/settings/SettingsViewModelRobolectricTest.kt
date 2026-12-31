@@ -213,4 +213,41 @@ class SettingsViewModelRobolectricTest {
         awaitNotBusy()
         assertEquals(UiText.res(R.string.settings_export_failed), vm.message)
     }
+
+    @Test
+    fun inspectBackup_populatesPreviewWithoutModifyingDb_andValidatesPassphrase() = runTest {
+        repository.saveNote(NoteEntity(title = "NoteOne", body = "Alpha"), listOf("work"))
+        val phrase = "inspect-pass-42"
+        val outUri = testUri("inspect_enc")
+        val exported = registerExportStream(outUri)
+        vm.export(context, outUri, phrase)
+        awaitNotBusy()
+        val encBytes = exported.toByteArray()
+
+        // Wrong passphrase yields BAD_PASSWORD without setting pendingBackupPreview
+        vm.clearMessage()
+        val inspectBadUri = testUri("inspect_bad")
+        registerImportBytes(inspectBadUri, encBytes)
+        vm.inspectBackup(context, inspectBadUri, isZip = false, phrase = "wrong")
+        awaitNotBusy()
+        assertNull(vm.pendingBackupPreview)
+        assertEquals(UiText.res(R.string.settings_import_error_bad_passphrase), vm.message)
+
+        // Correct passphrase sets pendingBackupPreview cleanly without altering DB
+        vm.clearMessage()
+        db.clearAllTables()
+        val inspectOkUri = testUri("inspect_ok")
+        registerImportBytes(inspectOkUri, encBytes)
+        vm.inspectBackup(context, inspectOkUri, isZip = false, phrase = phrase)
+        awaitNotBusy()
+
+        val preview = vm.pendingBackupPreview
+        assertNotNull(preview)
+        assertEquals(1, preview!!.summary.noteCount)
+        assertTrue(preview.summary.isEncrypted)
+        assertTrue(repository.exportSnapshot().isEmpty())
+
+        vm.dismissBackupPreview()
+        assertNull(vm.pendingBackupPreview)
+    }
 }

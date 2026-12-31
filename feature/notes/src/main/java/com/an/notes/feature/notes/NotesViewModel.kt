@@ -3,7 +3,9 @@ package com.an.notes.feature.notes
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.an.notes.core.common.model.ChecklistItem
 import com.an.notes.core.common.text.SearchKey
+import com.an.notes.core.common.text.SmartTextAnalyzer
 import com.an.notes.core.data.db.NoteTemplateEntity
 import com.an.notes.core.data.db.NoteWithTags
 import com.an.notes.core.data.db.NotebookEntity
@@ -84,9 +86,12 @@ class NotesViewModel(
     private val colorFilter = MutableStateFlow<Int?>(null)
     private val selectedIds = MutableStateFlow<Set<Long>>(emptySet())
     private val pinnedOrderIds = MutableStateFlow<List<Long>>(emptyList())
+    private val _recentQueries = MutableStateFlow<List<String>>(emptyList())
 
     /** Giá trị ô tìm kiếm tức thời (0 ms độ trễ khi gõ phím). */
     val searchQuery: StateFlow<String> = query.asStateFlow()
+
+    val recentQueries: StateFlow<List<String>> = _recentQueries.asStateFlow()
 
     /** Debounce 120ms khi gõ, trả về ngay (0ms) khi xoá trắng để lọc mượt không khựng. */
     private val debouncedQuery = query
@@ -94,7 +99,10 @@ class NotesViewModel(
         .distinctUntilChanged()
 
     private val ftsMatchIds = debouncedQuery
-        .mapLatest { q -> if (q.isBlank()) null else repository.searchNoteIdsFts(q) }
+        .mapLatest { q ->
+            val parsed = SmartTextAnalyzer.parseSmartSearchQuery(q)
+            if (parsed.textQuery.isBlank()) null else repository.searchNoteIdsFts(parsed.textQuery)
+        }
         .flowOn(Dispatchers.IO)
 
     private val coreFilters = combine(debouncedQuery, filter, sort, selectedTag, favoritesOnly) { q, f, s, t, fav ->
@@ -151,6 +159,14 @@ class NotesViewModel(
 
     fun setQuery(value: String) {
         query.value = value.take(120)
+    }
+
+    fun recordRecentQuery(raw: String) {
+        val clean = raw.trim().take(80)
+        if (clean.length < 2) return
+        _recentQueries.value = (listOf(clean) + _recentQueries.value.filterNot {
+            it.equals(clean, ignoreCase = true)
+        }).take(5)
     }
 
     fun setFilter(value: NoteFilter) {
@@ -315,6 +331,128 @@ class NotesViewModel(
         viewModelScope.launch { repository.saveNotebookCover(cover) }
     }
 
+    fun toggleChecklistItem(noteId: Long, itemId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.toggleChecklistItem(noteId, itemId)
+        }
+    }
+
+    fun quickCreate(
+        rawText: String,
+        asChecklist: Boolean = false,
+        reminderAt: Long? = null,
+        notebook: String = "",
+        onCreated: (Long) -> Unit = {},
+    ) {
+        val trimmed = rawText.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val lines = trimmed.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            val noteTitleForReminder: String
+            val id = if (asChecklist) {
+                val title = if (lines.size > 1) lines.first() else ""
+                noteTitleForReminder = title.ifBlank { lines.firstOrNull().orEmpty() }
+                val itemLines = if (lines.size > 1) lines.drop(1) else lines
+                val items = itemLines.mapIndexed { idx, line ->
+                    ChecklistItem(
+                        id = "qc_${System.nanoTime()}_$idx",
+                        text = line.removePrefix("- [ ]").removePrefix("- ").trim(),
+                        done = false,
+                    )
+                }.filter { it.text.isNotEmpty() }
+                repository.quickCreateNote(
+                    title = title,
+                    isChecklist = true,
+                    checklistItems = items,
+                    notebook = notebook,
+                    reminderAt = reminderAt,
+                )
+            } else {
+                val first = lines.firstOrNull().orEmpty()
+                val rest = if (lines.size > 1) lines.drop(1).joinToString("\n") else trimmed
+                val title = if (lines.size > 1) first else if (trimmed.length <= 48) trimmed else ""
+                val body = if (lines.size > 1) rest else if (trimmed.length <= 48) "" else trimmed
+                noteTitleForReminder = title.ifBlank { first }
+                repository.quickCreateNote(
+                    title = title,
+                    body = body,
+                    isChecklist = false,
+                    notebook = notebook,
+                    reminderAt = reminderAt,
+                )
+            }
+            if (reminderAt != null && id > 0L) {
+                reminders.schedule(id, noteTitleForReminder, reminderAt)
+            }
+            kotlinx.coroutines.withContext(Dispatchers.Main) {
+                onCreated(id)
+            }
+        }
+    }
+
+    fun setQuickReminder(noteId: Long, triggerAtMillis: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val note = repository.getNote(noteId)?.note
+            repository.setReminderAt(noteId, triggerAtMillis)
+            val repeat = com.an.notes.core.common.settings.RepeatMode.fromName(note?.reminderRepeat)
+            reminders.schedule(noteId, note?.title.orEmpty(), triggerAtMillis, repeat)
+        }
+    }
+
+    fun completeReminder(noteId: Long) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.setReminderAt(noteId, null)
+            reminders.cancel(noteId)
+        }
+    }
+
+    fun snoozeReminder(noteId: Long, delayMillis: Long = 60L * 60L * 1000L) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val note = repository.getNote(noteId)?.note
+            val next = System.currentTimeMillis() + delayMillis
+            repository.setReminderAt(noteId, next)
+            val repeat = com.an.notes.core.common.settings.RepeatMode.fromName(note?.reminderRepeat)
+            reminders.schedule(noteId, note?.title.orEmpty(), next, repeat)
+        }
+    }
+
+    fun mergeSelectedNotes(
+        mergedTitle: String,
+        untitledLabel: String,
+        onMerged: (Long) -> Unit,
+    ) {
+        val ids = selectedIds.value
+        if (ids.size < 2) return
+        selectedIds.value = emptySet()
+        viewModelScope.launch(Dispatchers.IO) {
+            val newId = repository.mergeNotes(ids, mergedTitle, untitledLabel)
+            if (newId != null && newId > 0L) {
+                kotlinx.coroutines.withContext(Dispatchers.Main) {
+                    onMerged(newId)
+                }
+            }
+        }
+    }
+
+    fun importMarkdownNote(
+        title: String,
+        rawMarkdown: String,
+        onImported: (Long) -> Unit,
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val id = repository.quickCreateNote(
+                title = title,
+                body = rawMarkdown,
+                isChecklist = false,
+            )
+            if (id > 0L) {
+                kotlinx.coroutines.withContext(Dispatchers.Main) {
+                    onImported(id)
+                }
+            }
+        }
+    }
+
     private fun buildState(
         all: List<NoteWithTags>,
         f: CoreFilters,
@@ -322,7 +460,8 @@ class NotesViewModel(
         pinOrder: List<Long>,
         ftsIds: Set<Long>?,
     ): NotesUiState {
-        val needle = SearchKey.normalize(f.query)
+        val smartFilters = SmartTextAnalyzer.parseSmartSearchQuery(f.query)
+        val needle = SearchKey.normalize(smartFilters.textQuery)
         val trashCount = all.count { it.note.trashed }
         val validIds = all.map { it.note.id }.toSet()
         // Nếu FTS4 tìm thấy tập ID khớp (truy vấn prefix từ tiếng Việt O(log N)), dùng làm bộ lọc nhanh.
@@ -342,6 +481,17 @@ class NotesViewModel(
             .filter { e.colorFilter == null || it.note.color == e.colorFilter }
             .filter { row -> e.notebook == null || row.note.notebook == e.notebook }
             .filter { row -> f.tag == null || row.tags.any { it.name == f.tag } }
+            .filter { row ->
+                if (!smartFilters.hasStructuredFilters) return@filter true
+                val note = row.note
+                if (note.locked) return@filter false
+                if (smartFilters.requireImage && note.attachmentCount <= 0) return@filter false
+                if (smartFilters.requireAudio && note.audioCount <= 0) return@filter false
+                if (smartFilters.requireTable && note.tableCount <= 0) return@filter false
+                if (smartFilters.requireChecklist && !note.isChecklist && note.checklistTotal <= 0) return@filter false
+                if (smartFilters.requireUndone && note.checklistDone >= note.checklistTotal) return@filter false
+                true
+            }
             .filter { row ->
                 if (needle.isEmpty()) return@filter true
                 if (useFtsFastPath && row.note.id in ftsIds!!) return@filter true

@@ -157,4 +157,46 @@
     <string name="pinned_reorder_hint">Long-press and drag handles to change order</string>
     <string name="pinned_reorder_cd">Reorder pinned notes</string>
     <string name="pinned_reorder_done">Done</string>
+
+    <string name="quick_capture_placeholder">Quick note or checklist…</string>
+    <string name="quick_capture_checklist_cd">Toggle checklist quick capture</string>
+    <string name="quick_capture_save">Save quick note</string>
+    <string name="quick_capture_reminder_chip">Reminder %1$s</string>
+
+    <string name="task_hub_title">All Pending Tasks</string>
+    <string name="task_hub_empty">All checklist tasks are completed!</string>
+    <string name="task_hub_remaining">%1$d remaining across %2$d notes</string>
+    <string name="task_hub_open_note">Open note</string>
+
+    <string name="reminder_mark_done">Done</string>
+    <string name="reminder_snooze_1h">+1h</string>
+
+    <string name="notes_sheet_tonight_reminder">Remind tonight (20:00)</string>
+    <string name="notes_sheet_tomorrow_reminder">Remind tomorrow (09:00)</string>
+    <string name="notes_sheet_copy_text">Copy note text</string>
+    <string name="notes_copied_toast">Copied note text</string>
+    <string name="notes_reminder_set_toast">Reminder scheduled for %1$s</string>
+
+    <string name="notes_batch_merge">Merge notes</string>
+    <string name="notes_merge_dialog_title">Merge %1$d notes</string>
+    <string name="notes_merge_title_hint">Merged note title</string>
+    <string name="notes_merge_default_title">Merged note</string>
+    <string name="notes_merge_done">Merged into new note</string>
+
+    <string name="notes_import_md">Import Markdown (.md)</string>
+    <string name="notes_import_md_error">Could not read Markdown file</string>
+
+    <string name="search_chip_image">Has image</string>
+    <string name="search_chip_checklist">Has tasks</string>
+    <string name="search_chip_audio">Has audio</string>
+    <string name="search_chip_table">Has table</string>
+    <string name="search_chip_undone">Undone tasks</string>
+    <string name="search_recent_label">Recent:</string>
+
+    <string name="cal_create_for_day">New note / reminder</string>
+
+    <string name="cmd_action_filter_undone">Filter notes with undone tasks</string>
+    <string name="cmd_action_open_longest">Open longest note</string>
+    <string name="cmd_action_import_md">Import Markdown file (.md)</string>
+    <string name="cmd_natural_create_reminder">Create reminder: \"%1$s\" (%2$s)</string>
 </resources>

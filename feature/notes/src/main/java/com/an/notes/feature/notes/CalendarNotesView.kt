@@ -21,6 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +63,7 @@ fun CalendarNotesView(
     notes: List<NoteWithTags>,
     onOpen: (Long) -> Unit,
     onLongClick: (NoteWithTags) -> Unit,
+    onCreateNoteForDay: ((Long) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val todayCal = remember { Calendar.getInstance() }
@@ -236,13 +239,36 @@ fun CalendarNotesView(
         }
 
         item {
-            Text(
-                text = stringResource(R.string.cal_selected_day_label, safeSelectedDay, month + 1, year, selectedNotes.size),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 6.dp, top = 4.dp),
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = stringResource(R.string.cal_selected_day_label, safeSelectedDay, month + 1, year, selectedNotes.size),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                if (onCreateNoteForDay != null) {
+                    FilledTonalButton(
+                        onClick = {
+                            val targetCal = Calendar.getInstance().apply {
+                                set(year, month, safeSelectedDay, 9, 0, 0)
+                                set(Calendar.MILLISECOND, 0)
+                            }
+                            onCreateNoteForDay(targetCal.timeInMillis)
+                        },
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.size(4.dp))
+                        Text(stringResource(R.string.cal_create_for_day))
+                    }
+                }
+            }
         }
 
         if (selectedNotes.isEmpty()) {

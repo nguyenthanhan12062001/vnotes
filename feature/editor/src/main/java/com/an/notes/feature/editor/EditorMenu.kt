@@ -11,6 +11,7 @@ import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Done
 import androidx.compose.material.icons.filled.Draw
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Image
@@ -79,10 +80,12 @@ fun EditorTopBarActions(
     onOpenOutlineLinks: () -> Unit = {},
     onToggleZen: () -> Unit = {},
     onOpenReader: () -> Unit = {},
+    onImportMarkdown: () -> Unit = {},
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
 
-    if (!state.contentHidden && !state.isChecklist && !state.preview) {
+    val showingRendered = state.preview || state.markdownMode == MarkdownViewMode.RENDERED
+    if (!state.contentHidden && !state.isChecklist && !showingRendered) {
         IconButton(onClick = onUndo, enabled = state.canUndo) {
             Icon(
                 Icons.AutoMirrored.Filled.Undo,
@@ -103,9 +106,9 @@ fun EditorTopBarActions(
             modifier = Modifier.testTag("toggle_preview_button"),
         ) {
             Icon(
-                if (state.preview) Icons.Default.Edit else Icons.Default.Visibility,
+                if (showingRendered) Icons.Default.Edit else Icons.Default.Visibility,
                 contentDescription = stringResource(R.string.editor_cd_toggle_preview),
-                tint = if (state.preview) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                tint = if (showingRendered) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
             )
         }
     }
@@ -309,6 +312,14 @@ fun EditorTopBarActions(
                 label = stringResource(R.string.editor_menu_save_template),
                 onClick = {
                     onSaveTemplate()
+                    menuExpanded = false
+                },
+            )
+            MenuAction(
+                icon = Icons.Default.FileOpen,
+                label = stringResource(R.string.editor_menu_import_markdown),
+                onClick = {
+                    onImportMarkdown()
                     menuExpanded = false
                 },
             )

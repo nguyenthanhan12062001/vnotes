@@ -75,6 +75,22 @@ object Transfer {
         val attachmentFiles: Map<String, ByteArray> = emptyMap(),
     )
 
+    data class BackupPreviewSummary(
+        val version: Int,
+        val exportedAt: Long,
+        val noteCount: Int,
+        val notebookCount: Int,
+        val templateCount: Int,
+        val attachmentCount: Int,
+        val isZipBundle: Boolean,
+        val isEncrypted: Boolean,
+    )
+
+    sealed interface BackupPreviewPlan {
+        data class Success(val summary: BackupPreviewSummary) : BackupPreviewPlan
+        data class Failure(val error: ImportError) : BackupPreviewPlan
+    }
+
     sealed interface ImportPlan {
         data class Success(val notes: List<ExportBackupNote>) : ImportPlan
         data class Failure(val error: ImportError) : ImportPlan
@@ -83,6 +99,41 @@ object Transfer {
     sealed interface ZipImportPlan {
         data class Success(val bundle: FullImportBundle) : ZipImportPlan
         data class Failure(val error: ImportError) : ZipImportPlan
+    }
+
+    /** Đọc thông tin tóm tắt của gói sao lưu (không ghi vào DB) để người dùng xem trước khi khôi phục. */
+    fun inspectBackupPreview(rawBytes: ByteArray, phrase: CharArray? = null): BackupPreviewPlan {
+        if (rawBytes.size > ExportPayload.MAX_ZIP_IMPORT_BYTES) {
+            return BackupPreviewPlan.Failure(ImportError.TOO_LARGE)
+        }
+        val isZip = looksLikeZip(rawBytes)
+        val isEncrypted = if (isZip) false else {
+            val trimmed = String(rawBytes, Charsets.UTF_8).trimStart()
+            trimmed.startsWith("{") && PasswordCrypto.looksEncrypted(trimmed)
+        }
+        return when (val plan = parseBackupBytes(rawBytes, phrase)) {
+            is ZipImportPlan.Failure -> BackupPreviewPlan.Failure(plan.error)
+            is ZipImportPlan.Success -> {
+                val bundle = plan.bundle
+                val newestTs = bundle.notes.maxOfOrNull { it.updatedAt } ?: 0L
+                BackupPreviewPlan.Success(
+                    BackupPreviewSummary(
+                        version = if (isZip || bundle.notebooks.isNotEmpty() || bundle.templates.isNotEmpty()) {
+                            ExportPayload.ZIP_PAYLOAD_VERSION
+                        } else {
+                            ExportPayload.PAYLOAD_VERSION
+                        },
+                        exportedAt = newestTs,
+                        noteCount = bundle.notes.size,
+                        notebookCount = bundle.notebooks.size,
+                        templateCount = bundle.templates.size,
+                        attachmentCount = bundle.attachmentFiles.size,
+                        isZipBundle = isZip || bundle.attachmentFiles.isNotEmpty(),
+                        isEncrypted = isEncrypted,
+                    ),
+                )
+            }
+        }
     }
 
     fun buildExport(

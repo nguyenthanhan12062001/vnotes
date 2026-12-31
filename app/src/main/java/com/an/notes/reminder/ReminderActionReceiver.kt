@@ -10,7 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-/** Xử lý nút thao tác nhanh ngay trên thông báo nhắc hẹn (Báo lại +1 giờ / Đánh dấu xong). */
+/** Xử lý nút thao tác nhanh ngay trên thông báo nhắc hẹn (Báo lại +15 phút / +1 giờ / Đánh dấu xong). */
 class ReminderActionReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -23,6 +23,11 @@ class ReminderActionReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 when (intent.action) {
+                    ACTION_SNOOZE_15M -> {
+                        val nextAt = System.currentTimeMillis() + 15L * 60L * 1000L
+                        app.container.repository.setReminderAt(noteId, nextAt)
+                        app.container.reminders.schedule(noteId, title, nextAt, RepeatMode.NONE)
+                    }
                     ACTION_SNOOZE_1H -> {
                         val nextAt = System.currentTimeMillis() + 60L * 60L * 1000L
                         app.container.repository.setReminderAt(noteId, nextAt)
@@ -40,6 +45,7 @@ class ReminderActionReceiver : BroadcastReceiver() {
     }
 
     companion object {
+        const val ACTION_SNOOZE_15M = "com.an.notes.reminder.ACTION_SNOOZE_15M"
         const val ACTION_SNOOZE_1H = "com.an.notes.reminder.ACTION_SNOOZE_1H"
         const val ACTION_DONE = "com.an.notes.reminder.ACTION_DONE"
     }
